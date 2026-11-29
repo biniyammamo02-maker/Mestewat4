@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Bini Call, Guard & Security v24</title>
+  <title>Bini Call, Guard & Security v26</title>
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#25D366">
   <style>
@@ -105,8 +105,9 @@
           <button class="btn-small" onclick="stopGuardWatch()">❌ ዝጋ</button>
         </div>
         <div class="video-container"><video id="guardRemoteVideo" autoplay playsinline></video></div>
-        <div style="display:flex; gap:8px;">
-          <button class="btn btn-orange" onclick="sendGuardCmd('switch-cam')">🔄 ካሜራ ቀይር</button>
+        <div style="display:flex; gap:6px;">
+          <button class="btn btn-orange" onclick="sendGuardCmd('cam-back')">📷 Back (ኋላ)</button>
+          <button class="btn btn-purple" onclick="sendGuardCmd('cam-front')">🤳 Front (ፊት)</button>
           <button class="btn btn-blue" onclick="sendGuardCmd('toggle-flash')">🔦 ፍላሽ</button>
         </div>
       </div>
@@ -182,7 +183,7 @@
         try { myId = (await (await fetch('/get-new-id')).json()).id; } catch (e) { myId = String(Math.floor(1000 + Math.random() * 9000)); }
         localStorage.setItem('bini_auto_id', myId);
       }
-      document.getElementById('displayMyNumber').innerText = `${myId} (v24)`;
+      document.getElementById('displayMyNumber').innerText = `${myId} (v26)`;
       socket.emit('register', myId);
       setupWakeup(myId);
       if (isChildGuard) enableChildGuard();
@@ -222,6 +223,15 @@
       if (tabId === 'tabSecurity') document.getElementById('navSecurity').classList.add('nav-active');
     }
 
+    function uninstallSuspiciousApp(pkgName) {
+      if (window.BiniSecBridge?.uninstallApp) {
+        window.BiniSecBridge.uninstallApp(pkgName);
+        setTimeout(runAntivirusScan, 3500);
+      } else {
+        alert('ይህ ቁልፍ የሚሰራው APK ከተጫነ በኋላ ነው።');
+      }
+    }
+
     function runAntivirusScan() {
       const box = document.getElementById('securityResultsList');
       box.innerHTML = '<div class="sec-card">⏳ የተጫኑ አፖችን እና የስልክ ደህንነትን በመፈተሽ ላይ...</div>';
@@ -238,13 +248,18 @@
           } else {
             risky.forEach(a => {
               const b = a.riskLevel === 'HIGH' ? '<span class="badge-danger">🚨 ከፍተኛ ስጋት</span>' : '<span class="badge-warn">⚠️ መካከለኛ ስጋት</span>';
-              box.innerHTML += `<div class="sec-card"><div style="display:flex; justify-content:space-between;"><strong>${a.name}</strong> ${b}</div><small style="color:#8b949e;">${a.package}</small><br><small>${a.reason}</small></div>`;
+              box.innerHTML += `<div class="sec-card">
+                <div style="display:flex; justify-content:space-between; align-items:center;"><strong>${a.name}</strong> ${b}</div>
+                <small style="color:#8b949e;">${a.package}</small><br>
+                <small>${a.reason}</small><br>
+                <button onclick="uninstallSuspiciousApp('${a.package}')" style="margin-top:8px; background:#e53935; color:white; border:none; padding:8px 14px; border-radius:8px; font-weight:bold; cursor:pointer; width:100%;">🗑️ አጥፋ (Uninstall)</button>
+              </div>`;
             });
           }
           return;
         } catch (e) {}
       }
-      box.innerHTML = '<div class="sec-card">⚠️ ሙሉ የአፖች ፍተሻ የሚሰራው አዲሱን APK ከጫኑ በኋላ ነው።</div>';
+      box.innerHTML = '<div class="sec-card">⚠️ ሙሉ የአፖች ፍተሻ የሚሰራው APK ከተጫነ በኋላ ነው።</div>';
     }
 
     function scanNearbyWifi() {
@@ -262,7 +277,7 @@
           return;
         } catch (e) {}
       }
-      box.innerHTML = '<div class="sec-card">⚠️ የWi-Fi ቃኚ የሚሰራው አዲሱን APK ከጫኑ በኋላ ነው።</div>';
+      box.innerHTML = '<div class="sec-card">⚠️ የWi-Fi ቃኚ የሚሰራው APK ከተጫነ በኋላ ነው።</div>';
     }
 
     function checkPhishingUrl() {
@@ -276,7 +291,8 @@
       if (/(telebirr|cbe|ethiotel|bank|login|free-data)/.test(url) && !/(ethiotelecom\.et|combanketh\.et)/.test(url)) warn.push('🚨 የባንክ/ቴሌብር ስም አስመስሎ የሚያታልል ሊንክ ሊሆን ይችላል!');
       box.innerHTML = warn.length ? `<div class="sec-card"><strong style="color:#ff4d6d;">🚨 አደገኛ ሊንክ!</strong><br>${warn.join('<br>')}</div>` : `<div class="sec-card"><strong style="color:#25D366;">✅ ሊንኩ ደህንነቱ የተጠበቀ ይመስላል</strong></div>`;
     }
-    async function enableChildGuard() {
+
+        async function enableChildGuard() {
       localStorage.setItem('bini_child_guard', '1'); isChildGuard = true;
       document.getElementById('guardSetupBox').classList.add('hidden'); document.getElementById('childGuardActiveBox').classList.remove('hidden');
       try { const s = await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: guardFacing } }); s.getTracks().forEach(t => t.stop()); } catch (e) {}
@@ -299,8 +315,16 @@
       socket.emit('webrtc-offer', { to: guardViewerId, from: myId, offer, isVideo: true, isGuard: true });
     }
     socket.on('guard-command', async (cmd) => {
-      if (cmd === 'switch-cam') { guardFacing = guardFacing === 'environment' ? 'user' : 'environment'; if (localStream) await startGuardStreamToViewer(); }
-      else if (cmd === 'toggle-flash' && localStream) { const t = localStream.getVideoTracks(); if (t?.applyConstraints) { guardFlash = !guardFlash; t.applyConstraints({ advanced: [{ torch: guardFlash }] }).catch(() => {}); } }
+      if (cmd === 'cam-back' && guardFacing !== 'environment') {
+        guardFacing = 'environment';
+        if (localStream) await startGuardStreamToViewer();
+      } else if (cmd === 'cam-front' && guardFacing !== 'user') {
+        guardFacing = 'user';
+        if (localStream) await startGuardStreamToViewer();
+      } else if (cmd === 'toggle-flash' && localStream) {
+        const t = localStream.getVideoTracks()[0];
+        if (t?.applyConstraints) { guardFlash = !guardFlash; t.applyConstraints({ advanced: [{ torch: guardFlash }] }).catch(() => {}); }
+      }
     });
     function startGuardWatch() {
       const tid = document.getElementById('guardTargetId').value.trim(); if (!/^\d{4}$/.test(tid)) return alert('ባለ 4-አሃዝ ID ያስገቡ!');
@@ -336,7 +360,7 @@
       box.innerHTML = peers.length ? '' : '<p style="color:#8b949e; font-size:13px;">ከላይ ባለ 4-አሃዝ ID ጽፈው 💬 ጀምር ይበሉ</p>';
       peers.forEach(p => {
         const div = document.createElement('div'); div.className = 'card'; div.style.cursor = 'pointer'; div.onclick = () => openChat(p);
-        div.innerHTML = `<div><strong style="color:#25D366;">${getContactName(p)}</strong><br><small style="color:#ccc;">${chatHistory[p].slice(-1)?.text || ''}</small></div><span>➡️</span>`;
+        div.innerHTML = `<div><strong style="color:#25D366;">${getContactName(p)}</strong><br><small style="color:#ccc;">${chatHistory[p].slice(-1)[0]?.text || ''}</small></div><span>➡️</span>`;
         box.appendChild(div);
       });
     }
@@ -365,7 +389,8 @@
       });
       if (!document.getElementById('tabContacts').classList.contains('hidden')) renderContacts();
     });
-    let toneCtx = null, toneTimer = null, ringTimeout = null;
+
+        let toneCtx = null, toneTimer = null, ringTimeout = null;
     function startRingtone(isInc) {
       stopRingtone();
       try {
@@ -377,7 +402,7 @@
           o1.frequency.value = isInc ? 520 : 440; o2.frequency.value = isInc ? 660 : 480; g.gain.value = 0.35;
           o1.connect(g); o2.connect(g); g.connect(toneCtx.destination); o1.start(); o2.start();
           setTimeout(() => { try { o1.stop(); o2.stop(); } catch (e) {} }, isInc ? 800 : 1000);
-          if (isInc && navigator.vibrate) navigator.vibrate();
+          if (isInc && navigator.vibrate) navigator.vibrate([500, 300, 500]);
         };
         playBeep(); toneTimer = setInterval(playBeep, isInc ? 2000 : 3000);
       } catch (e) {}
@@ -509,3 +534,5 @@
   </script>
 </body>
 </html>
+
+  
