@@ -22,29 +22,12 @@ jobs:
           mkdir -p www assets
           cp index.html www/
 
-          python3 -c '
-          from PIL import Image, ImageDraw
-          img = Image.new("RGB", (1024, 1024), "#0b192c")
-          d = ImageDraw.Draw(img)
-          d.rounded_rectangle([(30, 30), (994, 994)], radius=140, outline="#078930", width=28)
-          d.rounded_rectangle([(62, 62), (962, 962)], radius=115, outline="#FCDD09", width=26)
-          d.rounded_rectangle([(92, 92), (932, 932)], radius=95, outline="#DA121A", width=24)
-          d.ellipse([(190, 210), (834, 854)], fill="#128C7E")
-          d.ellipse([(190, 190), (834, 834)], fill="#25D366")
-          d.pieslice([(310, 310), (714, 714)], 40, 220, fill="#FFFFFF")
-          d.ellipse([(380, 380), (644, 644)], fill="#25D366")
-          d.rounded_rectangle([(310, 440), (410, 560)], radius=22, fill="#FFFFFF")
-          d.rounded_rectangle([(560, 610), (680, 710)], radius=22, fill="#FFFFFF")
-          d.arc([(520, 260), (740, 480)], 270, 360, fill="#FCDD09", width=22)
-          d.arc([(560, 210), (800, 450)], 270, 360, fill="#FFFFFF", width=20)
-          img.save("assets/icon.png")
-          img.save("assets/splash.png")
-          '
+          python3 -c 'from PIL import Image, ImageDraw; img = Image.new("RGB", (1024, 1024), "#0b192c"); d = ImageDraw.Draw(img); d.rounded_rectangle([(30, 30), (994, 994)], radius=140, outline="#078930", width=28); d.rounded_rectangle([(62, 62), (962, 962)], radius=115, outline="#FCDD09", width=26); d.rounded_rectangle([(92, 92), (932, 932)], radius=95, outline="#DA121A", width=24); d.ellipse([(190, 210), (834, 854)], fill="#128C7E"); d.ellipse([(190, 190), (834, 834)], fill="#25D366"); d.pieslice([(310, 310), (714, 714)], 40, 220, fill="#FFFFFF"); d.ellipse([(380, 380), (644, 644)], fill="#25D366"); d.rounded_rectangle([(310, 440), (410, 560)], radius=22, fill="#FFFFFF"); d.rounded_rectangle([(560, 610), (680, 710)], radius=22, fill="#FFFFFF"); d.arc([(520, 260), (740, 480)], 270, 360, fill="#FCDD09", width=22); d.arc([(560, 210), (800, 450)], 270, 360, fill="#FFFFFF", width=20); img.save("assets/icon.png"); img.save("assets/splash.png")'
 
           npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/push-notifications @capacitor/assets
           npx cap init "Bini Call" "com.bini.call" --web-dir www
 
-          printf '%s\n' '{"appId":"com.bini.call","appName":"Bini Call","webDir":"www","server":{"url":"https://onrender.com","cleartext":true}}' > capacitor.config.json
+          printf '%s\n' '{"appId":"com.bini.call","appName":"Bini Call","webDir":"www","server":{"url":"https://mestewat4.onrender.com","cleartext":true}}' > capacitor.config.json
 
           npx cap add android
           npx capacitor-assets generate --android
@@ -53,7 +36,7 @@ jobs:
           sed -i 's/dependencies {/dependencies {\n    classpath "com.google.gms:google-services:4.4.0"/' android/build.gradle
           echo 'apply plugin: "com.google.gms.google-services"' >> android/app/build.gradle
           sed -i 's/dependencies {/dependencies {\n    implementation "com.google.firebase:firebase-messaging:24.0.0"/' android/app/build.gradle
-          python3 -c '
+          cat << 'EOF' > patch_manifest.py
           m = open("android/app/src/main/AndroidManifest.xml").read()
           perms = """    <uses-permission android:name="android.permission.WAKE_LOCK" />
               <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
@@ -72,7 +55,7 @@ jobs:
               <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
               <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
               <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />"""
-          m = m.replace("<uses-permission android:name=\"android.permission.INTERNET\" />", "<uses-permission android:name=\"android.permission.INTERNET\" />\n" + perms)
+          m = m.replace('<uses-permission android:name="android.permission.INTERNET" />', '<uses-permission android:name="android.permission.INTERNET" />\n' + perms)
           srv = """        <service android:name=".CallWakeService" android:exported="false">
                   <intent-filter>
                       <action android:name="com.google.firebase.MESSAGING_EVENT" />
@@ -82,10 +65,12 @@ jobs:
           </application>"""
           m = m.replace("</application>", srv)
           open("android/app/src/main/AndroidManifest.xml", "w").write(m)
-          '
+          EOF
+          sed -i 's/^          //' patch_manifest.py
+          python3 patch_manifest.py
 
-          python3 -c '
-          bg_java = """package com.bini.call;
+          cat << 'EOF' > android/app/src/main/java/com/bini/call/GuardBackgroundService.java
+          package com.bini.call;
           import android.app.Notification;
           import android.app.NotificationChannel;
           import android.app.NotificationManager;
@@ -108,8 +93,8 @@ jobs:
                   }
                   PendingIntent pi = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
                   Notification notif = new NotificationCompat.Builder(this, channelId)
-                      .setContentTitle("🛡️ Bini Call, Guard & Security Active")
-                      .setContentText("የስልክ ደህንነት እና የጥሪ መቀበያ ከጀርባ ዝግጁ ነው")
+                      .setContentTitle("Bini Call, Guard & Security Active")
+                      .setContentText("Background protection and call service active")
                       .setSmallIcon(android.R.mipmap.sym_def_app_icon)
                       .setOngoing(true)
                       .setContentIntent(pi)
@@ -125,12 +110,11 @@ jobs:
               }
               @Override
               public IBinder onBind(Intent intent) { return null; }
-          }"""
-          open("android/app/src/main/java/com/bini/call/GuardBackgroundService.java", "w").write(bg_java)
-          '
+          }
+          EOF
 
-          python3 -c '
-          wake_java = """package com.bini.call;
+          cat << 'EOF' > android/app/src/main/java/com/bini/call/CallWakeService.java
+          package com.bini.call;
           import android.app.NotificationChannel;
           import android.app.NotificationManager;
           import android.app.PendingIntent;
@@ -183,10 +167,10 @@ jobs:
                       try { startActivity(intent); } catch (Exception e) {}
                   }
               }
-          }"""
-          open("android/app/src/main/java/com/bini/call/CallWakeService.java", "w").write(wake_java)
-              python3 -c '
-          main_java = """package com.bini.call;
+          }
+          EOF
+          cat << 'EOF' > android/app/src/main/java/com/bini/call/MainActivity.java
+          package com.bini.call;
           import android.Manifest;
           import android.content.Context;
           import android.content.Intent;
@@ -292,13 +276,13 @@ jobs:
                               String reason = "";
                               if (isSideloaded && (hasSms || (hasCam && hasMic))) {
                                   risk = "HIGH";
-                                  reason = "ከPlay Store ውጭ የተጫነ እና ካሜራ/ማይክሮፎን/SMS የሚያነብ አጠራጣሪ አፕ!";
+                                  reason = "Sideloaded app with Camera/Mic/SMS access";
                               } else if (isSideloaded) {
                                   risk = "MEDIUM";
-                                  reason = "ከGoogle Play Store ውጭ የተጫነ (Sideloaded APK)";
+                                  reason = "Installed outside Google Play Store";
                               } else if (hasSms && hasLoc) {
                                   risk = "MEDIUM";
-                                  reason = "የSMS መልዕክት እና የቦታ (GPS) ፍቃድ አለው";
+                                  reason = "Has SMS and GPS Location permissions";
                               }
 
                               if (!risk.equals("LOW")) {
@@ -337,9 +321,8 @@ jobs:
                       return arr.toString();
                   }
               }
-          }"""
-          open("android/app/src/main/java/com/bini/call/MainActivity.java", "w").write(main_java)
-          '
+          }
+          EOF
 
           npx cap sync android
       - name: Build APK
@@ -353,4 +336,5 @@ jobs:
           name: BiniCall-Native-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
 
+          
           
