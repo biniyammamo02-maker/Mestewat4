@@ -11,7 +11,7 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: { origin: "*" },
-  maxHttpBufferSize: 1e7, // እስከ 10MB ፎቶ እና Voice Note ለማስተላለፍ
+  maxHttpBufferSize: 1e7,
   pingInterval: 10000,
   pingTimeout: 5000
 });
@@ -103,7 +103,17 @@ io.on('connection', (socket) => {
     }
   });
 
-  // ጽሁፍ፣ Voice Note፣ ፎቶ እና GPS Location ማስተላለፊያ
+  // 👥 የቡድን ውይይት (Group Room) መቀላቀያ እና መልዕክት ማስተላለፊያ
+  socket.on('join-group', (roomCode) => {
+    const cleanRoom = 'group_' + String(roomCode || '').trim().toUpperCase();
+    if (cleanRoom.length > 6) socket.join(cleanRoom);
+  });
+
+  socket.on('group-message', ({ roomCode, from, text, msgType, mediaData }) => {
+    const cleanRoom = 'group_' + String(roomCode || '').trim().toUpperCase();
+    socket.to(cleanRoom).emit('group-message', { roomCode: String(roomCode).trim().toUpperCase(), from, text, msgType: msgType || 'text', mediaData });
+  });
+
   socket.on('chat-message', async ({ to, from, text, msgType, mediaData }) => {
     const cleanTo = String(to).trim();
     io.to(cleanTo).emit('chat-message', { from, text, msgType: msgType || 'text', mediaData });
@@ -175,4 +185,4 @@ setInterval(() => {
 }, 300000);
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => console.log(`Bini Call v29 Server running on port ${PORT}`));
+server.listen(PORT, () => console.log(`Bini Call v30 Server running on port ${PORT}`));
