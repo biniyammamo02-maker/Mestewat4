@@ -22,12 +22,29 @@ jobs:
           mkdir -p www assets
           cp index.html www/
 
-          python3 -c "from PIL import Image, ImageDraw; img=Image.new('RGB',(1024,1024),'#0d1117'); d=ImageDraw.Draw(img); d.rounded_rectangle([40,40,984,984],radius=130,outline='#078930',width=26); d.rounded_rectangle([72,72,952,952],radius=110,outline='#FCDD09',width=26); d.rounded_rectangle([104,104,920,920],radius=90,outline='#DA121A',width=26); d.rectangle([496,170,528,280],fill='#FFD700'); d.rectangle([466,205,558,235],fill='#FFD700'); d.polygon([(350,475),(385,315),(455,385),(512,290),(569,385),(639,315),(674,475)],fill='#FFD700'); d.rectangle([350,475,674,505],fill='#F59E0B'); d.ellipse([362,535,662,835],fill='#25D366'); d.pieslice([422,595,602,775],35,215,fill='#FFFFFF'); d.ellipse([452,625,572,745],fill='#25D366'); img.save('assets/icon.png'); img.save('assets/splash.png')"
+          python3 -c '
+          from PIL import Image, ImageDraw
+          img = Image.new("RGB", (1024, 1024), "#0b192c")
+          d = ImageDraw.Draw(img)
+          d.rounded_rectangle([(30, 30), (994, 994)], radius=140, outline="#078930", width=28)
+          d.rounded_rectangle([(62, 62), (962, 962)], radius=115, outline="#FCDD09", width=26)
+          d.rounded_rectangle([(92, 92), (932, 932)], radius=95, outline="#DA121A", width=24)
+          d.ellipse([(190, 210), (834, 854)], fill="#128C7E")
+          d.ellipse([(190, 190), (834, 834)], fill="#25D366")
+          d.pieslice([(310, 310), (714, 714)], 40, 220, fill="#FFFFFF")
+          d.ellipse([(380, 380), (644, 644)], fill="#25D366")
+          d.rounded_rectangle([(310, 440), (410, 560)], radius=22, fill="#FFFFFF")
+          d.rounded_rectangle([(560, 610), (680, 710)], radius=22, fill="#FFFFFF")
+          d.arc([(520, 260), (740, 480)], 270, 360, fill="#FCDD09", width=22)
+          d.arc([(560, 210), (800, 450)], 270, 360, fill="#FFFFFF", width=20)
+          img.save("assets/icon.png")
+          img.save("assets/splash.png")
+          '
 
           npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/push-notifications @capacitor/assets
           npx cap init "Bini Call" "com.bini.call" --web-dir www
 
-          printf '%s\n' '{"appId":"com.bini.call","appName":"Bini Call","webDir":"www","server":{"url":"https://mestewat4.onrender.com","cleartext":true}}' > capacitor.config.json
+          printf '%s\n' '{"appId":"com.bini.call","appName":"Bini Call","webDir":"www","server":{"url":"https://onrender.com","cleartext":true}}' > capacitor.config.json
 
           npx cap add android
           npx capacitor-assets generate --android
@@ -168,8 +185,7 @@ jobs:
               }
           }"""
           open("android/app/src/main/java/com/bini/call/CallWakeService.java", "w").write(wake_java)
-          '
-          python3 -c '
+              python3 -c '
           main_java = """package com.bini.call;
           import android.Manifest;
           import android.content.Context;
@@ -336,3 +352,5 @@ jobs:
         with:
           name: BiniCall-Native-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+          
