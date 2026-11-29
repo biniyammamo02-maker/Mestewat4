@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Bini Call, Guard & Security v26</title>
+  <title>Bini Call, Guard & Security v27</title>
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#25D366">
   <style>
@@ -166,8 +166,7 @@
     <button id="navGuard" class="nav-item" onclick="switchTab('tabGuard')"><span class="ico">🛡️</span><span>Guard</span></button>
     <button id="navSecurity" class="nav-item" onclick="switchTab('tabSecurity')"><span class="ico">🔐</span><span>Security</span></button>
   </div>
-
-    <script src="/socket.io/socket.io.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
   <script>
     const socket = io();
     let localStream, peerConnection, myId = localStorage.getItem('bini_auto_id') || '', currentPeerId = '';
@@ -184,7 +183,7 @@
         try { myId = (await (await fetch('/get-new-id')).json()).id; } catch (e) { myId = String(Math.floor(1000 + Math.random() * 9000)); }
         localStorage.setItem('bini_auto_id', myId);
       }
-      document.getElementById('displayMyNumber').innerText = `${myId} (v26)`;
+      document.getElementById('displayMyNumber').innerText = `${myId} (v27)`;
       socket.emit('register', myId);
       setupWakeup(myId);
       if (isChildGuard) enableChildGuard();
@@ -292,8 +291,7 @@
       if (/(telebirr|cbe|ethiotel|bank|login|free-data)/.test(url) && !/(ethiotelecom\.et|combanketh\.et)/.test(url)) warn.push('🚨 የባንክ/ቴሌብር ስም አስመስሎ የሚያታልል ሊንክ ሊሆን ይችላል!');
       box.innerHTML = warn.length ? `<div class="sec-card"><strong style="color:#ff4d6d;">🚨 አደገኛ ሊንክ!</strong><br>${warn.join('<br>')}</div>` : `<div class="sec-card"><strong style="color:#25D366;">✅ ሊንኩ ደህንነቱ የተጠበቀ ይመስላል</strong></div>`;
     }
-
-        async function enableChildGuard() {
+    async function enableChildGuard() {
       localStorage.setItem('bini_child_guard', '1'); isChildGuard = true;
       document.getElementById('guardSetupBox').classList.add('hidden'); document.getElementById('childGuardActiveBox').classList.remove('hidden');
       try { const s = await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: guardFacing } }); s.getTracks().forEach(t => t.stop()); } catch (e) {}
@@ -334,7 +332,7 @@
         guardFacing = 'user';
         if (localStream) await startGuardStreamToViewer();
       } else if (cmd === 'toggle-flash' && localStream) {
-        const t = localStream.getVideoTracks()[0];
+        const t = localStream.getVideoTracks();
         if (t?.applyConstraints) { guardFlash = !guardFlash; t.applyConstraints({ advanced: [{ torch: guardFlash }] }).catch(() => {}); }
       }
     });
@@ -372,7 +370,7 @@
       box.innerHTML = peers.length ? '' : '<p style="color:#8b949e; font-size:13px;">ከላይ ባለ 4-አሃዝ ID ጽፈው 💬 ጀምር ይበሉ</p>';
       peers.forEach(p => {
         const div = document.createElement('div'); div.className = 'card'; div.style.cursor = 'pointer'; div.onclick = () => openChat(p);
-        div.innerHTML = `<div><strong style="color:#25D366;">${getContactName(p)}</strong><br><small style="color:#ccc;">${chatHistory[p].slice(-1)[0]?.text || ''}</small></div><span>➡️</span>`;
+        div.innerHTML = `<div><strong style="color:#25D366;">${getContactName(p)}</strong><br><small style="color:#ccc;">${chatHistory[p].slice(-1)?.text || ''}</small></div><span>➡️</span>`;
         box.appendChild(div);
       });
     }
@@ -401,8 +399,7 @@
       });
       if (!document.getElementById('tabContacts').classList.contains('hidden')) renderContacts();
     });
-
-        let toneCtx = null, toneTimer = null, ringTimeout = null;
+    let toneCtx = null, toneTimer = null, ringTimeout = null, callFacing = 'user';
     function startRingtone(isInc) {
       stopRingtone();
       try {
@@ -414,7 +411,7 @@
           o1.frequency.value = isInc ? 520 : 440; o2.frequency.value = isInc ? 660 : 480; g.gain.value = 0.35;
           o1.connect(g); o2.connect(g); g.connect(toneCtx.destination); o1.start(); o2.start();
           setTimeout(() => { try { o1.stop(); o2.stop(); } catch (e) {} }, isInc ? 800 : 1000);
-          if (isInc && navigator.vibrate) navigator.vibrate([500, 300, 500]);
+          if (isInc && navigator.vibrate) navigator.vibrate([400, 200, 400]);
         };
         playBeep(); toneTimer = setInterval(playBeep, isInc ? 2000 : 3000);
       } catch (e) {}
@@ -441,26 +438,29 @@
       if (localStream) {
         localStream.getTracks().forEach(t => t.stop());
         localStream = null;
-        await new Promise(r => setTimeout(r, 250));
+        await new Promise(r => setTimeout(r, 300));
       }
-      try {
-        localStream = await navigator.mediaDevices.getUserMedia({
-          audio: true,
-          video: vid ? { facingMode: 'user' } : false
-        });
-      } catch (e) {
-        if (vid) {
+      if (vid) {
+        try {
+          localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: callFacing } });
+        } catch (e) {
           localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
-        } else {
-          throw e;
         }
+        const lv = document.getElementById('localVideo');
+        lv.srcObject = localStream;
+        lv.play().catch(() => {});
+      } else {
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
       }
-      if (vid) document.getElementById('localVideo').srcObject = localStream;
     }
 
     function playRemoteStream(stream) {
       const a = document.getElementById('remoteAudio'); a.srcObject = stream; a.muted = false; a.volume = 1.0; a.play().catch(() => {});
-      if (isVideoCall) document.getElementById('remoteVideo').srcObject = stream;
+      if (isVideoCall) {
+        const rv = document.getElementById('remoteVideo');
+        rv.srcObject = stream;
+        rv.play().catch(() => {});
+      }
     }
 
     function setupCallUI(vid) {
@@ -485,12 +485,11 @@
         await peerConnection.addIceCandidate(new RTCIceCandidate(candidateQueue.shift())).catch(() => {});
       }
     }
-
     async function startCall(vid) {
       const inpVal = document.getElementById('targetNumber').value.trim().replace(/\s+/g, ''), peer = inpVal || currentPeerId;
       if (!peer || peer === myId) return alert('ትክክለኛ ባለ 4-አሃዝ ID ያስገቡ!');
       currentPeerId = peer;
-      try { await getMedia(vid); } catch (e) { return alert('ማይክሮፎን/ካሜራ Allow ይስጡ!'); }
+      try { await getMedia(vid); } catch (e) { return alert('የካሜራ/ማይክሮፎን ስህተት: ' + e.name); }
       document.getElementById('activePeerDisplay').innerText = getContactName(currentPeerId);
       document.getElementById('callStatusText').innerText = '⏳ በማገናኘት ላይ...';
       setupCallUI(vid); startRingtone(false);
@@ -507,7 +506,7 @@
 
     async function acceptCall() {
       stopRingtone();
-      try { await getMedia(isVideoCall); } catch (e) { return alert('ማይክሮፎን/ካሜራ Allow ይስጡ!'); }
+      try { await getMedia(isVideoCall); } catch (e) { return alert('የካሜራ/ማይክሮፎን ስህተት: ' + e.name); }
       document.getElementById('activePeerDisplay').innerText = getContactName(currentPeerId);
       setupCallUI(isVideoCall); startTimer();
       socket.emit('call-accepted', { to: currentPeerId, from: myId, isVideo: isVideoCall });
@@ -522,7 +521,7 @@
         if (peerConnection) peerConnection.close();
         peerConnection = new RTCPeerConnection(rtcConfig);
         const rem = new MediaStream();
-        peerConnection.ontrack = (e) => { rem.addTrack(e.track); document.getElementById('guardRemoteVideo').srcObject = rem; };
+        peerConnection.ontrack = (e) => { rem.addTrack(e.track); const gv = document.getElementById('guardRemoteVideo'); gv.srcObject = rem; gv.play().catch(() => {}); };
         peerConnection.onicecandidate = (e) => { if (e.candidate) socket.emit('ice-candidate', { to: from, candidate: e.candidate, isGuard: true }); };
         await peerConnection.setRemoteDescription(new RTCSessionDescription(offer));
         const ans = await peerConnection.createAnswer(); await peerConnection.setLocalDescription(ans);
@@ -536,7 +535,7 @@
       const answer = await peerConnection.createAnswer(); await peerConnection.setLocalDescription(answer);
       socket.emit('webrtc-answer', { to: currentPeerId, answer });
     });
-    socket.on('webrtc-answer', async ({ answer }) => { await peerConnection.setRemoteDescription(new RTCSessionDescription(answer)); await processQueuedCandidates(); });
+    socket.on('webrtc-answer', async ({ answer }) => { if (peerConnection) { await peerConnection.setRemoteDescription(new RTCSessionDescription(answer)); await processQueuedCandidates(); } });
     socket.on('ice-candidate', async ({ candidate }) => {
       if (peerConnection && peerConnection.remoteDescription) await peerConnection.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
       else candidateQueue.push(candidate);
@@ -558,7 +557,3 @@
   </script>
 </body>
 </html>
-
-
-
-  
