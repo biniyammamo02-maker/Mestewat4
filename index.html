@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Bini Call, Guard & Security v27</title>
+  <title>Bini Call, Guard & Security v28</title>
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#25D366">
   <style>
@@ -27,7 +27,7 @@
     .nav-item span.ico { font-size: 18px; }
     .nav-active { color: #25D366; font-weight: bold; }
     .call-actions { display: flex; justify-content: space-around; margin-top: 25px; padding: 10px; }
-    .circle-btn { width: 65px; height: 65px; border-radius: 50%; border: none; font-size: 26px; color: white; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .circle-btn { width: 58px; height: 58px; border-radius: 50%; border: none; font-size: 22px; color: white; cursor: pointer; display: flex; align-items: center; justify-content: center; }
     .accept-circle { background: #25D366; animation: pulse 1.2s infinite; }
     .reject-circle { background: #e53935; }
     .mute-circle { background: #30363d; }
@@ -151,9 +151,10 @@
       <h2 id="activePeerDisplay" style="margin: 5px 0;">ID...</h2>
       <div id="callTimer" class="timer hidden">00:00</div>
       <div class="call-actions">
-        <div><button id="muteBtn" class="circle-btn mute-circle" onclick="toggleMute()">🎤</button><p id="muteLabel" style="color:#8b949e; font-size:12px;">Mute</p></div>
-        <div id="camBtnBox" class="hidden"><button id="camBtn" class="circle-btn mute-circle" onclick="toggleCamera()">📷</button><p id="camLabel" style="color:#8b949e; font-size:12px;">Cam Off</p></div>
-        <div><button class="circle-btn reject-circle" onclick="endCall()">📵</button><p style="color:#e53935; font-size:12px;">ዝጋ</p></div>
+        <div><button id="muteBtn" class="circle-btn mute-circle" onclick="toggleMute()">🎤</button><p id="muteLabel" style="color:#8b949e; font-size:11px;">Mute</p></div>
+        <div id="camBtnBox" class="hidden"><button id="camBtn" class="circle-btn mute-circle" onclick="toggleCamera()">📷</button><p id="camLabel" style="color:#8b949e; font-size:11px;">Cam Off</p></div>
+        <div id="flipBtnBox" class="hidden"><button class="circle-btn mute-circle" onclick="switchCallCamera()">🔄</button><p style="color:#8b949e; font-size:11px;">Front/Back</p></div>
+        <div><button class="circle-btn reject-circle" onclick="endCall()">📵</button><p style="color:#e53935; font-size:11px;">ዝጋ</p></div>
       </div>
     </div>
     <audio id="remoteAudio" autoplay playsinline></audio>
@@ -166,7 +167,8 @@
     <button id="navGuard" class="nav-item" onclick="switchTab('tabGuard')"><span class="ico">🛡️</span><span>Guard</span></button>
     <button id="navSecurity" class="nav-item" onclick="switchTab('tabSecurity')"><span class="ico">🔐</span><span>Security</span></button>
   </div>
-  <script src="/socket.io/socket.io.js"></script>
+
+    <script src="/socket.io/socket.io.js"></script>
   <script>
     const socket = io();
     let localStream, peerConnection, myId = localStorage.getItem('bini_auto_id') || '', currentPeerId = '';
@@ -183,7 +185,7 @@
         try { myId = (await (await fetch('/get-new-id')).json()).id; } catch (e) { myId = String(Math.floor(1000 + Math.random() * 9000)); }
         localStorage.setItem('bini_auto_id', myId);
       }
-      document.getElementById('displayMyNumber').innerText = `${myId} (v27)`;
+      document.getElementById('displayMyNumber').innerText = `${myId} (v28)`;
       socket.emit('register', myId);
       setupWakeup(myId);
       if (isChildGuard) enableChildGuard();
@@ -290,7 +292,9 @@
       if (/(\.xyz|\.tk|\.ml|\.ga|\.cf|\.top|bit\.ly)/.test(url)) warn.push('⚠️ አጠራጣሪ ዶሜይን ነው።');
       if (/(telebirr|cbe|ethiotel|bank|login|free-data)/.test(url) && !/(ethiotelecom\.et|combanketh\.et)/.test(url)) warn.push('🚨 የባንክ/ቴሌብር ስም አስመስሎ የሚያታልል ሊንክ ሊሆን ይችላል!');
       box.innerHTML = warn.length ? `<div class="sec-card"><strong style="color:#ff4d6d;">🚨 አደገኛ ሊንክ!</strong><br>${warn.join('<br>')}</div>` : `<div class="sec-card"><strong style="color:#25D366;">✅ ሊንኩ ደህንነቱ የተጠበቀ ይመስላል</strong></div>`;
-    }
+}
+
+    
     async function enableChildGuard() {
       localStorage.setItem('bini_child_guard', '1'); isChildGuard = true;
       document.getElementById('guardSetupBox').classList.add('hidden'); document.getElementById('childGuardActiveBox').classList.remove('hidden');
@@ -332,7 +336,7 @@
         guardFacing = 'user';
         if (localStream) await startGuardStreamToViewer();
       } else if (cmd === 'toggle-flash' && localStream) {
-        const t = localStream.getVideoTracks();
+        const t = localStream.getVideoTracks()[0];
         if (t?.applyConstraints) { guardFlash = !guardFlash; t.applyConstraints({ advanced: [{ torch: guardFlash }] }).catch(() => {}); }
       }
     });
@@ -370,7 +374,7 @@
       box.innerHTML = peers.length ? '' : '<p style="color:#8b949e; font-size:13px;">ከላይ ባለ 4-አሃዝ ID ጽፈው 💬 ጀምር ይበሉ</p>';
       peers.forEach(p => {
         const div = document.createElement('div'); div.className = 'card'; div.style.cursor = 'pointer'; div.onclick = () => openChat(p);
-        div.innerHTML = `<div><strong style="color:#25D366;">${getContactName(p)}</strong><br><small style="color:#ccc;">${chatHistory[p].slice(-1)?.text || ''}</small></div><span>➡️</span>`;
+        div.innerHTML = `<div><strong style="color:#25D366;">${getContactName(p)}</strong><br><small style="color:#ccc;">${chatHistory[p].slice(-1)[0]?.text || ''}</small></div><span>➡️</span>`;
         box.appendChild(div);
       });
     }
@@ -465,7 +469,9 @@
 
     function setupCallUI(vid) {
       isVideoCall = vid; document.getElementById('videoArea').classList.toggle('hidden', !vid);
-      document.getElementById('camBtnBox').classList.toggle('hidden', !vid); document.getElementById('audioAvatar').classList.toggle('hidden', vid);
+      document.getElementById('camBtnBox').classList.toggle('hidden', !vid);
+      document.getElementById('flipBtnBox').classList.toggle('hidden', !vid);
+      document.getElementById('audioAvatar').classList.toggle('hidden', vid);
       switchTab('activeCallSection');
     }
 
@@ -543,6 +549,24 @@
 
     function toggleMute() { if (!localStream) return; isMuted = !isMuted; localStream.getAudioTracks().forEach(t => t.enabled = !isMuted); document.getElementById('muteBtn').classList.toggle('muted-active', isMuted); document.getElementById('muteLabel').innerText = isMuted ? 'Unmute' : 'Mute'; }
     function toggleCamera() { if (!localStream) return; isCamOff = !isCamOff; localStream.getVideoTracks().forEach(t => t.enabled = !isCamOff); document.getElementById('camBtn').classList.toggle('muted-active', isCamOff); document.getElementById('camLabel').innerText = isCamOff ? 'Cam On' : 'Cam Off'; }
+
+    async function switchCallCamera() {
+      if (!localStream || !isVideoCall) return;
+      callFacing = callFacing === 'user' ? 'environment' : 'user';
+      localStream.getVideoTracks().forEach(t => t.stop());
+      await new Promise(r => setTimeout(r, 300));
+      const newStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: callFacing } });
+      const newVideoTrack = newStream.getVideoTracks()[0];
+      const oldVideoTrack = localStream.getVideoTracks()[0];
+      if (oldVideoTrack) localStream.removeTrack(oldVideoTrack);
+      localStream.addTrack(newVideoTrack);
+      document.getElementById('localVideo').srcObject = localStream;
+      if (peerConnection) {
+        const sender = peerConnection.getSenders().find(s => s.track && s.track.kind === 'video');
+        if (sender) await sender.replaceTrack(newVideoTrack);
+      }
+    }
+
     socket.on('user-offline', ({ to }) => { resetCall(); alert(`❌ ID: ${to} መስመር ላይ የለም!`); });
     function endCall() { if (currentPeerId) socket.emit('end-call', { to: currentPeerId }); document.getElementById('infoMsg').innerText = 'ጥሪው ተዘግቷል።'; resetCall(); }
     function rejectCall() { if (currentPeerId) socket.emit('end-call', { to: currentPeerId }); document.getElementById('infoMsg').innerText = 'ጥሪውን ዘግተዋል።'; resetCall(); }
@@ -557,3 +581,5 @@
   </script>
 </body>
 </html>
+
+  
