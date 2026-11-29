@@ -1,12 +1,8 @@
-
 const express = require('express');
 const http = require('http');
 const https = require('https');
 const { Server } = require('socket.io');
 const path = require('path');
-
-let webpush = null;
-try { webpush = require('web-push'); } catch (e) {}
 
 let admin = null;
 try { admin = require('firebase-admin'); } catch (e) {}
@@ -15,11 +11,12 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: { origin: "*" },
+  maxHttpBufferSize: 1e7, // እስከ 10MB ፎቶ እና Voice Note ለማስተላለፍ
   pingInterval: 10000,
   pingTimeout: 5000
 });
 
-app.use(express.json());
+app.use(express.json({ limit: '10mb' }));
 app.use((req, res, next) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   next();
@@ -29,30 +26,15 @@ app.use(express.static(__dirname));
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 app.get('/ping', (req, res) => res.send('pong'));
 
-const greenPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
-app.get('/icon-192.png', (req, res) => res.type('png').send(greenPng));
-app.get('/icon-512.png', (req, res) => res.type('png').send(greenPng));
-
 let firebaseReady = false;
 if (admin && process.env.FIREBASE_KEY) {
   try {
-    const serviceAccount = JSON.parse(process.env.FIREBASE_KEY);
-    admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
+    admin.initializeApp({ credential: admin.credential.cert(JSON.parse(process.env.FIREBASE_KEY)) });
     firebaseReady = true;
   } catch (err) {}
 }
 
-let vapidKeys = { publicKey: '', privateKey: '' };
-if (webpush) {
-  try {
-    vapidKeys = webpush.generateVAPIDKeys();
-    webpush.setVapidDetails('mailto:bini@example.com', vapidKeys.publicKey, vapidKeys.privateKey);
-  } catch (e) {}
-}
-app.get('/vapid-public-key', (req, res) => res.json({ publicKey: vapidKeys.publicKey }));
-
 const activeSockets = new Map();
-const pushSubscriptions = new Map();
 const fcmTokens = new Map();
 const allRegisteredIds = new Set();
 const pendingCalls = new Map();
@@ -68,7 +50,7 @@ function generateUnique4DigitId() {
 }
 
 function broadcastContacts() {
-  const allUsers = new Set([...activeSockets.keys(), ...pushSubscriptions.keys(), ...fcmTokens.keys()]);
+  const allUsers = new Set([...activeSockets.keys(), ...fcmTokens.keys()]);
   io.emit('online-list', Array.from(allUsers));
 }
 
@@ -83,17 +65,6 @@ app.post('/register-fcm', (req, res) => {
     broadcastContacts();
   }
   res.status(201).json({ ok: true });
-});
-
-app.post('/subscribe', (req, res) => {
-  const { userId, subscription } = req.body;
-  if (userId && subscription) {
-    const cleanId = String(userId).trim();
-    allRegisteredIds.add(cleanId);
-    pushSubscriptions.set(cleanId, subscription);
-    broadcastContacts();
-  }
-  res.status(201).json({});
 });
 
 async function sendNativeWakeup(cleanTo, dataPayload) {
@@ -132,18 +103,20 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('chat-message', async ({ to, from, text }) => {
+  // ጽሁፍ፣ Voice Note፣ ፎቶ እና GPS Location ማስተላለፊያ
+  socket.on('chat-message', async ({ to, from, text, msgType, mediaData }) => {
     const cleanTo = String(to).trim();
-    io.to(cleanTo).emit('chat-message', { from, text });
+    io.to(cleanTo).emit('chat-message', { from, text, msgType: msgType || 'text', mediaData });
     if (!activeSockets.has(cleanTo)) {
-      await sendNativeWakeup(cleanTo, { type: 'chat', from: String(from), title: `💬 ID: ${from}`, body: String(text) });
+      const preview = msgType === 'audio' ? '🎙️ የድምጽ መልዕክት' : msgType === 'image' ? '📸 ፎቶ ልኳል' : msgType === 'location' ? '📍 የGPS ቦታ ልኳል' : String(text);
+      await sendNativeWakeup(cleanTo, { type: 'chat', from: String(from), title: `💬 ID: ${from}`, body: preview });
     }
   });
 
   socket.on('call-request', async ({ to, from, isVideo }) => {
     const cleanTo = String(to).trim();
     const cleanFrom = String(from).trim();
-    if (activeSockets.has(cleanTo) || fcmTokens.has(cleanTo) || pushSubscriptions.has(cleanTo)) {
+    if (activeSockets.has(cleanTo) || fcmTokens.has(cleanTo)) {
       pendingCalls.set(cleanTo, { from: cleanFrom, isVideo: !!isVideo, time: Date.now() });
       if (activeSockets.has(cleanTo)) {
         io.to(cleanTo).emit('incoming-call', { from: cleanFrom, isVideo });
@@ -169,6 +142,7 @@ io.on('connection', (socket) => {
     }
   });
 
+  socket.on('guard-gps-request', ({ to, from }) => io.to(String(to).trim()).emit('guard-gps-request', { from }));
   socket.on('guard-sleep-request', ({ to }) => io.to(String(to).trim()).emit('guard-sleep-command'));
   socket.on('guard-command', ({ to, command }) => io.to(String(to).trim()).emit('guard-command', command));
 
@@ -197,8 +171,8 @@ io.on('connection', (socket) => {
 });
 
 setInterval(() => {
-  https.get('https://mestewat4.onrender.com', () => {}).on('error', () => {});
+  https.get('https://onrender.com', () => {}).on('error', () => {});
 }, 300000);
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => console.log(`Dashbet-Live Server running on port ${PORT}`));
+server.listen(PORT, () => console.log(`Bini Call v29 Server running on port ${PORT}`));
