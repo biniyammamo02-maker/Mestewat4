@@ -1,3 +1,4 @@
+
 const express = require('express');
 const http = require('http');
 const https = require('https');
@@ -157,7 +158,6 @@ io.on('connection', (socket) => {
     }
   });
 
-  // 🛡️ Guard Mode: ወላጅ ከሩቅ ካሜራውን እንዲከፍት ሲያዝ
   socket.on('guard-wake-request', async ({ to, from }) => {
     const cleanTo = String(to).trim();
     const cleanFrom = String(from).trim();
@@ -201,4 +201,4 @@ setInterval(() => {
 }, 300000);
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => console.log(`Bini Call + Guard v23 running on port ${PORT}`));
+server.listen(PORT, () => console.log(`Dashbet-Live Server running on port ${PORT}`));
