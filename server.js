@@ -205,7 +205,7 @@ io.on('connection', (socket) => {
 });
 
 setInterval(() => {
-  https.get('https://onrender.com', () => {}).on('error', () => {});
+  https.get('https://mestewat4.onrender.com', () => {}).on('error', () => {});
 }, 300000);
 
 const PORT = process.env.PORT || 3000;
