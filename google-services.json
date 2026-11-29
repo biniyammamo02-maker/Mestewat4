@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "366459927104",
+    "project_id": "binicall",
+    "storage_bucket": "binicall.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:366459927104:android:9af4a1e2d57142dde8bda5",
+        "android_client_info": {
+          "package_name": "com.bini.call"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCpak7kacXD2i5C7r8i-rK3FqS7h_w6L8s"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
