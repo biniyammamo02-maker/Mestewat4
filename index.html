@@ -166,7 +166,8 @@
     <button id="navGuard" class="nav-item" onclick="switchTab('tabGuard')"><span class="ico">🛡️</span><span>Guard</span></button>
     <button id="navSecurity" class="nav-item" onclick="switchTab('tabSecurity')"><span class="ico">🔐</span><span>Security</span></button>
   </div>
-  <script src="/socket.io/socket.io.js"></script>
+
+    <script src="/socket.io/socket.io.js"></script>
   <script>
     const socket = io();
     let localStream, peerConnection, myId = localStorage.getItem('bini_auto_id') || '', currentPeerId = '';
@@ -305,8 +306,19 @@
     socket.on('guard-wake-command', async ({ viewerId }) => { guardViewerId = viewerId; document.getElementById('childGuardStatus').innerText = '🔴 ወላጅ እያየ ነው...'; await startGuardStreamToViewer(); });
     socket.on('guard-sleep-command', () => { if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; } if (peerConnection) { try { peerConnection.close(); } catch (e) {} peerConnection = null; } document.getElementById('childGuardStatus').innerText = '🟢 ከጀርባ ጥበቃ ላይ ነው'; });
     async function startGuardStreamToViewer() {
-      if (localStream) localStream.getTracks().forEach(t => t.stop());
-      localStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: { facingMode: guardFacing, width: { ideal: 480 }, height: { ideal: 360 }, frameRate: { max: 20 } } });
+      if (localStream) {
+        localStream.getTracks().forEach(t => t.stop());
+        localStream = null;
+        await new Promise(r => setTimeout(r, 350));
+      }
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+          video: { facingMode: guardFacing }
+        });
+      } catch (e) {
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+      }
       document.getElementById('guardHiddenVideo').srcObject = localStream;
       if (peerConnection) peerConnection.close(); peerConnection = new RTCPeerConnection(rtcConfig);
       localStream.getTracks().forEach(t => peerConnection.addTrack(t, localStream));
@@ -426,11 +438,23 @@
     function stopTimer() { if (timerInterval) { clearInterval(timerInterval); timerInterval = null; } document.getElementById('callTimer').classList.add('hidden'); }
 
     async function getMedia(vid) {
-      if (localStream) localStream.getTracks().forEach(t => t.stop());
-      localStream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, sampleRate: 48000, channelCount: 1 },
-        video: vid ? { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 360 }, frameRate: { max: 20 } } : false
-      });
+      if (localStream) {
+        localStream.getTracks().forEach(t => t.stop());
+        localStream = null;
+        await new Promise(r => setTimeout(r, 250));
+      }
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+          video: vid ? { facingMode: 'user' } : false
+        });
+      } catch (e) {
+        if (vid) {
+          localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+        } else {
+          throw e;
+        }
+      }
       if (vid) document.getElementById('localVideo').srcObject = localStream;
     }
 
@@ -534,5 +558,7 @@
   </script>
 </body>
 </html>
+
+
 
   
