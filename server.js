@@ -26,6 +26,25 @@ app.use(express.static(__dirname));
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 app.get('/ping', (req, res) => res.send('pong'));
 
+app.post('/translate', (req, res) => {
+  const { text, target } = req.body;
+  if (!text) return res.json({ translated: '' });
+  const url = `https://googleapis.com{encodeURIComponent(target || 'am')}&dt=t&q=${encodeURIComponent(text)}`;
+  https.get(url, (r) => {
+    let data = '';
+    r.on('data', chunk => data += chunk);
+    r.on('end', () => {
+      try {
+        const parsed = JSON.parse(data);
+        const translated = parsed[0].map(item => item[0]).join('');
+        res.json({ translated });
+      } catch (e) {
+        res.json({ translated: text });
+      }
+    });
+  }).on('error', () => res.json({ translated: text }));
+});
+
 let firebaseReady = false;
 if (admin && process.env.FIREBASE_KEY) {
   try {
@@ -103,7 +122,6 @@ io.on('connection', (socket) => {
     }
   });
 
-  // 👥 የቡድን ውይይት (Group Room) መቀላቀያ እና መልዕክት ማስተላለፊያ
   socket.on('join-group', (roomCode) => {
     const cleanRoom = 'group_' + String(roomCode || '').trim().toUpperCase();
     if (cleanRoom.length > 6) socket.join(cleanRoom);
@@ -114,13 +132,19 @@ io.on('connection', (socket) => {
     socket.to(cleanRoom).emit('group-message', { roomCode: String(roomCode).trim().toUpperCase(), from, text, msgType: msgType || 'text', mediaData });
   });
 
-  socket.on('chat-message', async ({ to, from, text, msgType, mediaData }) => {
+  socket.on('chat-message', async ({ msgId, to, from, text, msgType, mediaData }) => {
     const cleanTo = String(to).trim();
-    io.to(cleanTo).emit('chat-message', { from, text, msgType: msgType || 'text', mediaData });
-    if (!activeSockets.has(cleanTo)) {
+    io.to(cleanTo).emit('chat-message', { msgId, from, text, msgType: msgType || 'text', mediaData });
+    if (activeSockets.has(cleanTo)) {
+      socket.emit('msg-status', { msgId, to: cleanTo, status: 'delivered' });
+    } else {
       const preview = msgType === 'audio' ? '🎙️ የድምጽ መልዕክት' : msgType === 'image' ? '📸 ፎቶ ልኳል' : msgType === 'location' ? '📍 የGPS ቦታ ልኳል' : String(text);
       await sendNativeWakeup(cleanTo, { type: 'chat', from: String(from), title: `💬 ID: ${from}`, body: preview });
     }
+  });
+
+  socket.on('mark-read', ({ to, from }) => {
+    io.to(String(to).trim()).emit('messages-read', { by: String(from).trim() });
   });
 
   socket.on('call-request', async ({ to, from, isVideo }) => {
@@ -185,4 +209,4 @@ setInterval(() => {
 }, 300000);
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => console.log(`Bini Call v30 Server running on port ${PORT}`));
+server.listen(PORT, () => console.log(`Bini Call v31 Server running on port ${PORT}`));
