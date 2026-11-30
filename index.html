@@ -1,3 +1,117 @@
+    let toneCtx = null, toneTimer = null, ringTimeout = null, callFacing = 'user', wasCallConnected = false;
+    function startRingtone(isInc) {
+      stopRingtone();
+      try {
+        toneCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (toneCtx.state === 'suspended') toneCtx.resume();
+        const playBeep = () => {
+          if (!toneCtx) return;
+          const o1 = toneCtx.createOscillator(), o2 = toneCtx.createOscillator(), g = toneCtx.createGain();
+          o1.frequency.value = isInc ? 520 : 440; o2.frequency.value = isInc ? 660 : 480; g.gain.value = 0.35;
+          o1.connect(g); o2.connect(g); g.connect(toneCtx.destination); o1.start(); o2.start();
+          setTimeout(() => { try { o1.stop(); o2.stop(); } catch (e) {} }, isInc ? 800 : 1000);
+          if (isInc && navigator.vibrate) navigator.vibrate();
+        };
+        playBeep(); toneTimer = setInterval(playBeep, isInc ? 2000 : 3000);
+      } catch (e) {}
+      ringTimeout = setTimeout(() => {
+        if (isInc && !wasCallConnected && currentPeerId) addCallLog(currentPeerId, 'MISSED', isVideoCall);
+        document.getElementById('infoMsg').innerText = '⌛ መልስ የለም'; endCall();
+      }, 32000);
+    }
+    function stopRingtone() { clearTimeout(ringTimeout); if (toneTimer) { clearInterval(toneTimer); toneTimer = null; } if (toneCtx) { try { toneCtx.close(); } catch (e) {} toneCtx = null; } if (navigator.vibrate) navigator.vibrate(0); }
+
+    const rtcConfig = {
+      iceServers: [
+        { urls: 'stun:://google.com' },
+        { urls: 'stun:://google.com' },
+        { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+        { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+        { urls: 'turn:global.relay.metered.ca:80', username: '9516c3cef7d9d5b0aad67ac4', credential: 'yzxXkqSyCIOrkpw3' },
+        { urls: 'turn:global.relay.metered.ca:443', username: '9516c3cef7d9d5b0aad67ac4', credential: 'yzxXkqSyCIOrkpw3' }
+      ],
+      iceTransportPolicy: 'all'
+    };
+
+    function startTimer() {
+      if (timerInterval) return; seconds = 0; const el = document.getElementById('callTimer'); el.classList.remove('hidden'); el.innerText = '00:00';
+      timerInterval = setInterval(() => { seconds++; el.innerText = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`; }, 1000);
+    }
+    function stopTimer() { if (timerInterval) { clearInterval(timerInterval); timerInterval = null; } document.getElementById('callTimer').classList.add('hidden'); }
+
+    async function getMedia(vid) {
+      if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; await new Promise(r => setTimeout(r, 250)); }
+      if (vid) {
+        try {
+          localStream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+            video: { facingMode: callFacing, width: { ideal: 640 }, height: { ideal: 480 } }
+          });
+        } catch (e) {
+          localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+        }
+        const lv = document.getElementById('localVideo');
+        lv.srcObject = localStream;
+        lv.muted = true;
+        lv.play().catch(() => {});
+      } else {
+        localStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          video: false
+        });
+      }
+    }
+
+    function playRemoteStream(stream) {
+      const a = document.getElementById('remoteAudio');
+      a.srcObject = stream;
+      a.muted = false;
+      a.volume = isSpeakerOn ? 1.0 : 0.3;
+      a.play().catch(() => {});
+      if (isVideoCall) {
+        const rv = document.getElementById('remoteVideo');
+        rv.srcObject = stream;
+        rv.muted = false;
+        rv.volume = isSpeakerOn ? 1.0 : 0.3;
+        rv.play().catch(() => {});
+      }
+    }
+
+    function setupCallUI(vid) {
+      isVideoCall = vid; document.getElementById('videoArea').classList.toggle('hidden', !vid);
+      document.getElementById('camBtnBox').classList.toggle('hidden', !vid); document.getElementById('flipBtnBox').classList.toggle('hidden', !vid);
+      document.getElementById('audioAvatar').classList.toggle('hidden', vid); switchTab('activeCallSection');
+    }
+
+    function createPeerConnection(targetId) {
+      if (peerConnection) peerConnection.close(); candidateQueue = []; peerConnection = new RTCPeerConnection(rtcConfig);
+      localStream.getTracks().forEach(t => peerConnection.addTrack(t, localStream));
+      const rem = new MediaStream();
+      peerConnection.ontrack = (e) => {
+        if (e.streams && e.streams[0]) {
+          playRemoteStream(e.streams[0]);
+        } else {
+          rem.addTrack(e.track);
+          playRemoteStream(rem);
+        }
+      };
+      peerConnection.oniceconnectionstatechange = () => {
+        const st = peerConnection.iceConnectionState;
+        if (st === 'connected' || st === 'completed') {
+          document.getElementById('callStatusText').innerText = isVideoCall ? '📹 ቪዲዮ ተገናኝቷል' : '🔊 HD ድምጽ ተገናኝቷል';
+        } else if (st === 'failed' || st === 'disconnected') {
+          document.getElementById('callStatusText').innerText = '🔄 ኔትወርክ እያስተካከለ ነው...';
+          if (peerConnection.restartIce) peerConnection.restartIce();
+        }
+      };
+      peerConnection.onicecandidate = (e) => { if (e.candidate) socket.emit('ice-candidate', { to: targetId, candidate: e.candidate }); };
+    }
+
+    async function processQueuedCandidates() {
+      while (candidateQueue.length > 0 && peerConnection && peerConnection.remoteDescription) {
+        await peerConnection.addIceCandidate(new RTCIceCandidate(candidateQueue.shift())).catch(() => {});
+      }
+    }
 <!DOCTYPE html>
 <html lang="am">
 <head>
@@ -732,14 +846,11 @@
 
     const rtcConfig = {
       iceServers: [
-        { urls: 'stun:://google.com' },
-        { urls: 'stun:://google.com' },
-        { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
-        { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
         { urls: 'turn:global.relay.metered.ca:80', username: '9516c3cef7d9d5b0aad67ac4', credential: 'yzxXkqSyCIOrkpw3' },
-        { urls: 'turn:global.relay.metered.ca:443', username: '9516c3cef7d9d5b0aad67ac4', credential: 'yzxXkqSyCIOrkpw3' }
+        { urls: 'turn:global.relay.metered.ca:443', username: '9516c3cef7d9d5b0aad67ac4', credential: 'yzxXkqSyCIOrkpw3' },
+        { urls: 'turns:global.relay.metered.ca:443?transport=tcp', username: '9516c3cef7d9d5b0aad67ac4', credential: 'yzxXkqSyCIOrkpw3' }
       ],
-      iceTransportPolicy: 'all'
+      iceTransportPolicy: 'relay'
     };
 
     function startTimer() {
@@ -749,41 +860,18 @@
     function stopTimer() { if (timerInterval) { clearInterval(timerInterval); timerInterval = null; } document.getElementById('callTimer').classList.add('hidden'); }
 
     async function getMedia(vid) {
-      if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; await new Promise(r => setTimeout(r, 250)); }
+      if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; await new Promise(r => setTimeout(r, 300)); }
       if (vid) {
-        try {
-          localStream = await navigator.mediaDevices.getUserMedia({
-            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-            video: { facingMode: callFacing, width: { ideal: 640 }, height: { ideal: 480 } }
-          });
-        } catch (e) {
-          localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
-        }
-        const lv = document.getElementById('localVideo');
-        lv.srcObject = localStream;
-        lv.muted = true;
-        lv.play().catch(() => {});
+        try { localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: callFacing } }); } catch (e) { localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true }); }
+        const lv = document.getElementById('localVideo'); lv.srcObject = localStream; lv.muted = true; lv.play().catch(() => {});
       } else {
-        localStream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-          video: false
-        });
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
       }
     }
 
     function playRemoteStream(stream) {
-      const a = document.getElementById('remoteAudio');
-      a.srcObject = stream;
-      a.muted = false;
-      a.volume = isSpeakerOn ? 1.0 : 0.3;
-      a.play().catch(() => {});
-      if (isVideoCall) {
-        const rv = document.getElementById('remoteVideo');
-        rv.srcObject = stream;
-        rv.muted = false;
-        rv.volume = isSpeakerOn ? 1.0 : 0.3;
-        rv.play().catch(() => {});
-      }
+      const a = document.getElementById('remoteAudio'); a.srcObject = stream; a.muted = false; a.volume = isSpeakerOn ? 1.0 : 0.3; a.play().catch(() => {});
+      if (isVideoCall) { const rv = document.getElementById('remoteVideo'); rv.srcObject = stream; rv.muted = false; rv.volume = isSpeakerOn ? 1.0 : 0.3; rv.play().catch(() => {}); }
     }
 
     function setupCallUI(vid) {
@@ -796,22 +884,10 @@
       if (peerConnection) peerConnection.close(); candidateQueue = []; peerConnection = new RTCPeerConnection(rtcConfig);
       localStream.getTracks().forEach(t => peerConnection.addTrack(t, localStream));
       const rem = new MediaStream();
-      peerConnection.ontrack = (e) => {
-        if (e.streams && e.streams[0]) {
-          playRemoteStream(e.streams[0]);
-        } else {
-          rem.addTrack(e.track);
-          playRemoteStream(rem);
-        }
-      };
+      peerConnection.ontrack = (e) => { rem.addTrack(e.track); playRemoteStream(rem); };
       peerConnection.oniceconnectionstatechange = () => {
         const st = peerConnection.iceConnectionState;
-        if (st === 'connected' || st === 'completed') {
-          document.getElementById('callStatusText').innerText = isVideoCall ? '📹 ቪዲዮ ተገናኝቷል' : '🔊 HD ድምጽ ተገናኝቷል';
-        } else if (st === 'failed' || st === 'disconnected') {
-          document.getElementById('callStatusText').innerText = '🔄 ኔትወርክ እያስተካከለ ነው...';
-          if (peerConnection.restartIce) peerConnection.restartIce();
-        }
+        if (st === 'connected' || st === 'completed') document.getElementById('callStatusText').innerText = isVideoCall ? '📹 ቪዲዮ ተገናኝቷል' : '🔊 HD ድምጽ ተገናኝቷል';
       };
       peerConnection.onicecandidate = (e) => { if (e.candidate) socket.emit('ice-candidate', { to: targetId, candidate: e.candidate }); };
     }
@@ -896,8 +972,8 @@
       localStream.getVideoTracks().forEach(t => t.stop());
       await new Promise(r => setTimeout(r, 300));
       const newStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: callFacing } });
-      const newVideoTrack = newStream.getVideoTracks()[0];
-      const oldVideoTrack = localStream.getVideoTracks()[0];
+      const newVideoTrack = newStream.getVideoTracks();
+      const oldVideoTrack = localStream.getVideoTracks();
       if (oldVideoTrack) localStream.removeTrack(oldVideoTrack);
       localStream.addTrack(newVideoTrack);
       document.getElementById('localVideo').srcObject = localStream;
