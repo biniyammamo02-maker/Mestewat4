@@ -574,29 +574,61 @@
       document.getElementById('guardSetupBox').classList.add('hidden'); document.getElementById('childGuardActiveBox').classList.remove('hidden');
       try { const s = await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: guardFacing } }); s.getTracks().forEach(t => t.stop()); } catch (e) {}
     }
-    function disableChildGuard() {
+        function disableChildGuard() {
       localStorage.removeItem('bini_child_guard'); isChildGuard = false;
       if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
       document.getElementById('childGuardActiveBox').classList.add('hidden'); document.getElementById('guardSetupBox').classList.remove('hidden');
     }
     socket.on('guard-wake-command', async ({ viewerId }) => { guardViewerId = viewerId; document.getElementById('childGuardStatus').innerText = '🔴 ወላጅ እያየ ነው...'; await startGuardStreamToViewer(); });
     socket.on('guard-sleep-command', () => { if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; } if (peerConnection) { try { peerConnection.close(); } catch (e) {} peerConnection = null; } document.getElementById('childGuardStatus').innerText = '🟢 ከጀርባ ጥበቃ ላይ ነው'; });
+
     async function startGuardStreamToViewer() {
-      if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; await new Promise(r => setTimeout(r, 350)); }
-      try { localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: guardFacing } }); } catch (e) { localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true }); }
-      document.getElementById('guardHiddenVideo').srcObject = localStream;
-      if (peerConnection) peerConnection.close(); peerConnection = new RTCPeerConnection(rtcConfig);
+      if (localStream) {
+        localStream.getTracks().forEach(t => t.stop());
+        localStream = null;
+        await new Promise(r => setTimeout(r, 400));
+      }
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+          video: { facingMode: { exact: guardFacing } }
+        });
+      } catch (e) {
+        try {
+          localStream = await navigator.mediaDevices.getUserMedia({
+            audio: true,
+            video: { facingMode: guardFacing }
+          });
+        } catch (e2) {
+          localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+        }
+      }
+      const hv = document.getElementById('guardHiddenVideo');
+      hv.srcObject = localStream;
+      hv.play().catch(() => {});
+
+      if (peerConnection) peerConnection.close();
+      peerConnection = new RTCPeerConnection(rtcConfig);
       localStream.getTracks().forEach(t => peerConnection.addTrack(t, localStream));
       peerConnection.onicecandidate = (e) => { if (e.candidate && guardViewerId) socket.emit('ice-candidate', { to: guardViewerId, candidate: e.candidate, isGuard: true }); };
-      const offer = await peerConnection.createOffer(); await peerConnection.setLocalDescription(offer);
+      const offer = await peerConnection.createOffer();
+      await peerConnection.setLocalDescription(offer);
       socket.emit('webrtc-offer', { to: guardViewerId, from: myId, offer, isVideo: true, isGuard: true });
     }
+
     socket.on('guard-command', async (cmd) => {
-      if (cmd === 'cam-back' && guardFacing !== 'environment') { guardFacing = 'environment'; if (localStream) await startGuardStreamToViewer(); }
-      else if (cmd === 'cam-front' && guardFacing !== 'user') { guardFacing = 'user'; if (localStream) await startGuardStreamToViewer(); }
-      else if (cmd === 'toggle-flash' && localStream) {
+      if (cmd === 'cam-back') {
+        guardFacing = 'environment';
+        if (localStream) await startGuardStreamToViewer();
+      } else if (cmd === 'cam-front') {
+        guardFacing = 'user';
+        if (localStream) await startGuardStreamToViewer();
+      } else if (cmd === 'toggle-flash' && localStream) {
         const t = localStream.getVideoTracks()[0];
-        if (t && t.applyConstraints) { guardFlash = !guardFlash; t.applyConstraints({ advanced: [{ torch: guardFlash }] }).catch(() => {}); }
+        if (t && t.applyConstraints) {
+          guardFlash = !guardFlash;
+          t.applyConstraints({ advanced: [{ torch: guardFlash }] }).catch(() => {});
+        }
       }
     });
 
