@@ -828,7 +828,7 @@
     }
     function stopTimer() { if (timerInterval) { clearInterval(timerInterval); timerInterval = null; } document.getElementById('callTimer').classList.add('hidden'); }
 
-    a    async function getMedia(vid) {
+       async function getMedia(vid) {
       if (localStream) {
         localStream.getTracks().forEach(t => t.stop());
         localStream = null;
