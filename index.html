@@ -581,28 +581,47 @@
     }
     socket.on('guard-wake-command', async ({ viewerId }) => { guardViewerId = viewerId; document.getElementById('childGuardStatus').innerText = '🔴 ወላጅ እያየ ነው...'; await startGuardStreamToViewer(); });
     socket.on('guard-sleep-command', () => { if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; } if (peerConnection) { try { peerConnection.close(); } catch (e) {} peerConnection = null; } document.getElementById('childGuardStatus').innerText = '🟢 ከጀርባ ጥበቃ ላይ ነው'; });
+    async function openCameraByFacing(wantFront, withAudio) {
+      const facingStr = wantFront ? 'user' : 'environment';
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const videoCams = devices.filter(d => d.kind === 'videoinput');
+        if (videoCams.length > 1) {
+          let chosen = null;
+          if (wantFront) {
+            chosen = videoCams.find(c => /front|user|selfie|facetime/i.test(c.label)) || videoCams[1];
+          } else {
+            chosen = videoCams.find(c => /back|rear|environment/i.test(c.label)) || videoCams[0];
+          }
+          if (chosen && chosen.deviceId) {
+            return await navigator.mediaDevices.getUserMedia({
+              audio: withAudio,
+              video: { deviceId: { exact: chosen.deviceId } }
+            });
+          }
+        }
+      } catch (e) {}
+
+      try {
+        return await navigator.mediaDevices.getUserMedia({
+          audio: withAudio,
+          video: { facingMode: { exact: facingStr } }
+        });
+      } catch (e2) {
+        return await navigator.mediaDevices.getUserMedia({
+          audio: withAudio,
+          video: { facingMode: facingStr }
+        });
+      }
+    }
 
     async function startGuardStreamToViewer() {
       if (localStream) {
         localStream.getTracks().forEach(t => t.stop());
         localStream = null;
-        await new Promise(r => setTimeout(r, 400));
+        await new Promise(r => setTimeout(r, 450));
       }
-      try {
-        localStream = await navigator.mediaDevices.getUserMedia({
-          audio: true,
-          video: { facingMode: { exact: guardFacing } }
-        });
-      } catch (e) {
-        try {
-          localStream = await navigator.mediaDevices.getUserMedia({
-            audio: true,
-            video: { facingMode: guardFacing }
-          });
-        } catch (e2) {
-          localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
-        }
-      }
+      localStream = await openCameraByFacing(guardFacing === 'user', true);
       const hv = document.getElementById('guardHiddenVideo');
       hv.srcObject = localStream;
       hv.play().catch(() => {});
@@ -664,11 +683,13 @@
       const box = document.getElementById('chatThreadsList'), peers = Object.keys(chatHistory);
       box.innerHTML = peers.length ? '' : '<p style="color:#8b949e; font-size:13px;">ከላይ ባለ 4-አሃዝ ID ወይም የቡድን ስም ጽፈው ይጀምሩ</p>';
       peers.forEach(p => {
+        const lastMsg = chatHistory[p].slice(-1)[0];
         const div = document.createElement('div'); div.className = 'card'; div.style.cursor = 'pointer'; div.onclick = () => openChat(p);
-        div.innerHTML = `<div><strong style="color:#25D366;">${getContactName(p)}</strong><br><small style="color:#ccc;">${chatHistory[p].slice(-1)?.text || ''}</small></div><span>➡️</span>`;
+        div.innerHTML = `<div><strong style="color:#25D366;">${getContactName(p)}</strong><br><small style="color:#ccc;">${lastMsg?.text || ''}</small></div><span>➡️</span>`;
         box.appendChild(div);
       });
     }
+
     function openChat(p) {
       currentPeerId = String(p).trim();
       const isGrp = currentPeerId.startsWith('GROUP:');
