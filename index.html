@@ -645,10 +645,16 @@
       hv.srcObject = localStream;
       hv.play().catch(() => {});
 
-      if (peerConnection) peerConnection.close();
+      if (peerConnection) {
+        try { peerConnection.close(); } catch (e) {}
+      }
       peerConnection = new RTCPeerConnection(rtcConfig);
       localStream.getTracks().forEach(t => peerConnection.addTrack(t, localStream));
-      peerConnection.onicecandidate = (e) => { if (e.candidate && guardViewerId) socket.emit('ice-candidate', { to: guardViewerId, candidate: e.candidate, isGuard: true }); };
+      peerConnection.onicecandidate = (e) => {
+        if (e.candidate && guardViewerId) {
+          socket.emit('ice-candidate', { to: guardViewerId, candidate: e.candidate, isGuard: true });
+        }
+      };
       const offer = await peerConnection.createOffer();
       await peerConnection.setLocalDescription(offer);
       socket.emit('webrtc-offer', { to: guardViewerId, from: myId, offer, isVideo: true, isGuard: true });
@@ -657,10 +663,10 @@
     socket.on('guard-command', async (cmd) => {
       if (cmd === 'cam-back') {
         guardFacing = 'environment';
-        if (localStream) await startGuardStreamToViewer();
+        await startGuardStreamToViewer();
       } else if (cmd === 'cam-front') {
         guardFacing = 'user';
-        if (localStream) await startGuardStreamToViewer();
+        await startGuardStreamToViewer();
       } else if (cmd === 'toggle-flash' && localStream) {
         const t = localStream.getVideoTracks()[0];
         if (t && t.applyConstraints) {
@@ -669,6 +675,7 @@
         }
       }
     });
+
 
     function startGuardWatch() {
       const tid = document.getElementById('guardTargetId').value.trim(); if (!/^\d{4}$/.test(tid)) return alert('ባለ 4-አሃዝ ID ያስገቡ!');
@@ -821,11 +828,18 @@
     }
     function stopTimer() { if (timerInterval) { clearInterval(timerInterval); timerInterval = null; } document.getElementById('callTimer').classList.add('hidden'); }
 
-    async function getMedia(vid) {
-      if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; await new Promise(r => setTimeout(r, 300)); }
+    a    async function getMedia(vid) {
+      if (localStream) {
+        localStream.getTracks().forEach(t => t.stop());
+        localStream = null;
+        await new Promise(r => setTimeout(r, 350));
+      }
       if (vid) {
-        try { localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: callFacing } }); } catch (e) { localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true }); }
-        const lv = document.getElementById('localVideo'); lv.srcObject = localStream; lv.muted = true; lv.play().catch(() => {});
+        localStream = await openCameraByFacing(callFacing === 'user', true);
+        const lv = document.getElementById('localVideo');
+        lv.srcObject = localStream;
+        lv.muted = true;
+        lv.play().catch(() => {});
       } else {
         localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
       }
@@ -928,20 +942,22 @@
     }
     function toggleCamera() { if (!localStream) return; isCamOff = !isCamOff; localStream.getVideoTracks().forEach(t => t.enabled = !isCamOff); document.getElementById('camBtn').classList.toggle('muted-active', isCamOff); document.getElementById('camLabel').innerText = isCamOff ? 'Cam On' : 'Cam Off'; }
 
-       async function switchCallCamera() {
+           async function switchCallCamera() {
       if (!localStream || !isVideoCall) return;
       callFacing = callFacing === 'user' ? 'environment' : 'user';
-      localStream.getVideoTracks().forEach(t => t.stop());
-      await new Promise(r => setTimeout(r, 300));
-      const newStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: callFacing } });
-      const newVideoTrack = newStream.getVideoTracks()[0];
       const oldVideoTrack = localStream.getVideoTracks()[0];
-      if (oldVideoTrack) localStream.removeTrack(oldVideoTrack);
-      localStream.addTrack(newVideoTrack);
-      document.getElementById('localVideo').srcObject = localStream;
-      if (peerConnection) {
-        const sender = peerConnection.getSenders().find(s => s.track && s.track.kind === 'video');
-        if (sender) await sender.replaceTrack(newVideoTrack);
+      if (oldVideoTrack) { oldVideoTrack.stop(); localStream.removeTrack(oldVideoTrack); }
+      await new Promise(r => setTimeout(r, 350));
+
+      const newStream = await openCameraByFacing(callFacing === 'user', false);
+      const newVideoTrack = newStream.getVideoTracks()[0];
+      if (newVideoTrack) {
+        localStream.addTrack(newVideoTrack);
+        const lv = document.getElementById('localVideo'); lv.srcObject = localStream; lv.play().catch(() => {});
+        if (peerConnection) {
+          const sender = peerConnection.getSenders().find(s => s.track && s.track.kind === 'video');
+          if (sender) await sender.replaceTrack(newVideoTrack);
+        }
       }
     }
 
