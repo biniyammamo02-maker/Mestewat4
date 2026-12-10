@@ -569,18 +569,35 @@
       }, () => {}, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
     });
 
-    async function enableChildGuard() {
+        async function enableChildGuard() {
       localStorage.setItem('bini_child_guard', '1'); isChildGuard = true;
       document.getElementById('guardSetupBox').classList.add('hidden'); document.getElementById('childGuardActiveBox').classList.remove('hidden');
-      try { const s = await navigator.mediaDevices.getUserMedia({ audio: true, video: { facingMode: guardFacing } }); s.getTracks().forEach(t => t.stop()); } catch (e) {}
+      try {
+        const s = await openCameraByFacing(guardFacing === 'user', true);
+        s.getTracks().forEach(t => t.stop());
+      } catch (e) {}
     }
-        function disableChildGuard() {
+
+    function disableChildGuard() {
       localStorage.removeItem('bini_child_guard'); isChildGuard = false;
       if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
       document.getElementById('childGuardActiveBox').classList.add('hidden'); document.getElementById('guardSetupBox').classList.remove('hidden');
     }
-    socket.on('guard-wake-command', async ({ viewerId }) => { guardViewerId = viewerId; document.getElementById('childGuardStatus').innerText = '🔴 ወላጅ እያየ ነው...'; await startGuardStreamToViewer(); });
-    socket.on('guard-sleep-command', () => { if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; } if (peerConnection) { try { peerConnection.close(); } catch (e) {} peerConnection = null; } document.getElementById('childGuardStatus').innerText = '🟢 ከጀርባ ጥበቃ ላይ ነው'; });
+
+    socket.on('guard-wake-command', async ({ viewerId }) => {
+      guardViewerId = viewerId;
+      document.getElementById('childGuardStatus').innerText = '🔴 ወላጅ እያየ ነው...';
+      await startGuardStreamToViewer();
+    });
+
+    socket.on('guard-sleep-command', () => {
+      if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+      if (peerConnection) { try { peerConnection.close(); } catch (e) {} peerConnection = null; }
+      document.getElementById('childGuardStatus').innerText = '🟢 ከጀርባ ጥበቃ ላይ ነው';
+    });
+
+    let currentCamIndex = 0;
+
     async function openCameraByFacing(wantFront, withAudio) {
       const facingStr = wantFront ? 'user' : 'environment';
       try {
@@ -589,11 +606,18 @@
         if (videoCams.length > 1) {
           let chosen = null;
           if (wantFront) {
-            chosen = videoCams.find(c => /front|user|selfie|facetime/i.test(c.label)) || videoCams[1];
+            chosen = videoCams.find(c => /front|user|selfie|camera2 1|facing front/i.test(c.label));
+            if (!chosen) {
+              currentCamIndex = (currentCamIndex === 0) ? 1 : currentCamIndex;
+              chosen = videoCams[currentCamIndex % videoCams.length];
+            }
           } else {
-            chosen = videoCams.find(c => /back|rear|environment/i.test(c.label)) || videoCams[0];
+            chosen = videoCams.find(c => /back|rear|environment|camera2 0|facing back/i.test(c.label)) || videoCams[0];
+            currentCamIndex = 0;
           }
           if (chosen && chosen.deviceId) {
+            const infoEl = document.getElementById('infoMsg');
+            if (infoEl) infoEl.innerText = `📷 ካሜራ: ${chosen.label || (wantFront ? 'Front Cam' : 'Back Cam')}`;
             return await navigator.mediaDevices.getUserMedia({
               audio: withAudio,
               video: { deviceId: { exact: chosen.deviceId } }
