@@ -596,48 +596,43 @@
       document.getElementById('childGuardStatus').innerText = '🟢 ከጀርባ ጥበቃ ላይ ነው';
     });
 
-    let currentCamIndex = 0;
+        let allPhoneCameras = [];
 
     async function openCameraByFacing(wantFront, withAudio) {
       const facingStr = wantFront ? 'user' : 'environment';
       try {
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        const videoCams = devices.filter(d => d.kind === 'videoinput');
-        if (videoCams.length > 1) {
+        if (allPhoneCameras.length === 0) {
+          const temp = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+          temp.getTracks().forEach(t => t.stop());
+          const devs = await navigator.mediaDevices.enumerateDevices();
+          allPhoneCameras = devs.filter(d => d.kind === 'videoinput');
+        }
+
+        if (allPhoneCameras.length >= 2) {
           let chosen = null;
           if (wantFront) {
-            chosen = videoCams.find(c => /front|user|selfie|camera2 1|facing front/i.test(c.label));
-            if (!chosen) {
-              currentCamIndex = (currentCamIndex === 0) ? 1 : currentCamIndex;
-              chosen = videoCams[currentCamIndex % videoCams.length];
-            }
+            chosen = allPhoneCameras.find(c => /front|user|selfie|camera2 1/i.test(c.label)) || allPhoneCameras[allPhoneCameras.length - 1];
           } else {
-            chosen = videoCams.find(c => /back|rear|environment|camera2 0|facing back/i.test(c.label)) || videoCams[0];
-            currentCamIndex = 0;
+            chosen = allPhoneCameras.find(c => /back|rear|environment|camera2 0/i.test(c.label)) || allPhoneCameras[0];
           }
+
           if (chosen && chosen.deviceId) {
-            const infoEl = document.getElementById('infoMsg');
-            if (infoEl) infoEl.innerText = `📷 ካሜራ: ${chosen.label || (wantFront ? 'Front Cam' : 'Back Cam')}`;
-            return await navigator.mediaDevices.getUserMedia({
-              audio: withAudio,
-              video: { deviceId: { exact: chosen.deviceId } }
-            });
+            try {
+              return await navigator.mediaDevices.getUserMedia({
+                audio: withAudio,
+                video: { deviceId: { exact: chosen.deviceId } }
+              });
+            } catch (err) {}
           }
         }
       } catch (e) {}
 
-      try {
-        return await navigator.mediaDevices.getUserMedia({
-          audio: withAudio,
-          video: { facingMode: { exact: facingStr } }
-        });
-      } catch (e2) {
-        return await navigator.mediaDevices.getUserMedia({
-          audio: withAudio,
-          video: { facingMode: facingStr }
-        });
-      }
+      return await navigator.mediaDevices.getUserMedia({
+        audio: withAudio,
+        video: { facingMode: facingStr }
+      });
     }
+
 
     async function startGuardStreamToViewer() {
       if (localStream) {
