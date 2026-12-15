@@ -22,6 +22,7 @@ jobs:
           pip install pillow
           mkdir -p www assets
           cp index.html www/
+          if [ -f "manifest.json" ]; then cp manifest.json www/; fi
 
           cat << 'EOF' > make_icon.py
           from PIL import Image, ImageDraw
@@ -79,9 +80,12 @@ jobs:
           fg.save("assets/icon-foreground.png")
           bg.convert("RGB").save("assets/icon-background.png")
           full.save("assets/splash.png")
+          full.resize((192, 192)).save("www/icon-192.png")
+          full.resize((512, 512)).save("www/icon-512.png")
           EOF
           sed -i 's/^          //' make_icon.py
           python3 make_icon.py
+
           npm init -y
           npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/push-notifications @capacitor/assets
           npx cap init "Bini Call" "com.bini.call" --web-dir www
@@ -128,7 +132,10 @@ jobs:
               <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
               <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
               <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
-              <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />"""
+              <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+              <uses-permission android:name="android.permission.CALL_PHONE" />
+              <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+              <uses-permission android:name="android.permission.READ_CONTACTS" />"""
           m = m.replace('<uses-permission android:name="android.permission.INTERNET" />', '<uses-permission android:name="android.permission.INTERNET" />\n' + perms)
           m = m.replace('<activity', '<activity android:showWhenLocked="true" android:turnScreenOn="true"')
           srv = """        <service android:name=".CallWakeService" android:exported="false">
@@ -278,6 +285,7 @@ jobs:
           import android.content.pm.ApplicationInfo;
           import android.content.pm.PackageInfo;
           import android.content.pm.PackageManager;
+          import android.database.Cursor;
           import android.hardware.camera2.CameraManager;
           import android.media.AudioManager;
           import android.media.AudioRecordingConfiguration;
@@ -288,7 +296,9 @@ jobs:
           import android.os.Bundle;
           import android.os.Handler;
           import android.os.Looper;
+          import android.provider.ContactsContract;
           import android.provider.Settings;
+          import android.telephony.TelephonyManager;
           import android.view.WindowManager;
           import android.webkit.JavascriptInterface;
           import android.webkit.PermissionRequest;
@@ -324,7 +334,10 @@ jobs:
                       Manifest.permission.CAMERA,
                       Manifest.permission.POST_NOTIFICATIONS,
                       Manifest.permission.ACCESS_FINE_LOCATION,
-                      Manifest.permission.ACCESS_COARSE_LOCATION
+                      Manifest.permission.ACCESS_COARSE_LOCATION,
+                      Manifest.permission.CALL_PHONE,
+                      Manifest.permission.READ_PHONE_STATE,
+                      Manifest.permission.READ_CONTACTS
                   }, 101);
 
                   Intent srv = new Intent(this, GuardBackgroundService.class);
@@ -334,7 +347,7 @@ jobs:
                   setupHardwareMonitor();
 
                   if (this.bridge != null && this.bridge.getWebView() != null) {
-                      this.bridge.getWebView().addJavascriptInterface(new BiniNativeBridge(this), "BiniAndroid");
+                      this.bridge.getWebView().addJavascriptInterface(new BiniNativeBridge(this), "BiniSecBridge");
                       this.bridge.getWebView().setWebChromeClient(new WebChromeClient() {
                           @Override
                           public void onPermissionRequest(final PermissionRequest request) {
@@ -377,16 +390,15 @@ jobs:
                       }
                   } catch (Exception e) {}
               }
-
               public class BiniNativeBridge {
                   Context ctx;
                   BiniNativeBridge(Context c) { this.ctx = c; }
 
                   @JavascriptInterface
-                  public String getHardwareStatus() {
+                  public String getLiveHardwareStatus() {
                       JSONObject o = new JSONObject();
                       try {
-                          o.put("camera", lastCamEvent);
+                          o.put("cam", lastCamEvent);
                           o.put("mic", lastMicEvent);
                       } catch (Exception e) {}
                       return o.toString();
@@ -420,6 +432,66 @@ jobs:
                               cm.setTorchMode(cm.getCameraIdList()[0], state);
                           }
                       } catch (Exception e) {}
+                  }
+
+                  @JavascriptInterface
+                  public String getSimInfo() {
+                      JSONObject info = new JSONObject();
+                      try {
+                          TelephonyManager tm = (TelephonyManager) ctx.getSystemService(Context.TELEPHONY_SERVICE);
+                          String opName = tm != null ? tm.getNetworkOperatorName() : "";
+                          String mnc = tm != null ? tm.getNetworkOperator() : "";
+                          info.put("operator", opName);
+                          info.put("mccMnc", mnc);
+                      } catch (Exception e) {}
+                      return info.toString();
+                  }
+
+                  @JavascriptInterface
+                  public void dialUssdOrSim(String numberOrCode, int simSlot) {
+                      try {
+                          String encoded = Uri.encode(numberOrCode);
+                          Intent intent = new Intent(Intent.ACTION_CALL, Uri.parse("tel:" + encoded));
+                          intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                          if (simSlot >= 0) {
+                              intent.putExtra("com.android.phone.force.slot", true);
+                              intent.putExtra("Cdma_Supp", true);
+                              intent.putExtra("simSlot", simSlot);
+                              intent.putExtra("com.android.phone.extra.slot", simSlot);
+                          }
+                          ctx.startActivity(intent);
+                      } catch (Exception e) {
+                          Intent dial = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(numberOrCode)));
+                          dial.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                          ctx.startActivity(dial);
+                      }
+                  }
+
+                  @JavascriptInterface
+                  public String getPhoneContacts() {
+                      JSONArray arr = new JSONArray();
+                      try {
+                          Cursor cursor = ctx.getContentResolver().query(
+                              ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                              null, null, null, null
+                          );
+                          if (cursor != null) {
+                              int nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME);
+                              int numIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER);
+                              while (cursor.moveToNext() && arr.length() < 150) {
+                                  String name = cursor.getString(nameIdx);
+                                  String num = cursor.getString(numIdx);
+                                  if (name != null && num != null) {
+                                      JSONObject o = new JSONObject();
+                                      o.put("name", name);
+                                      o.put("phone", num);
+                                      arr.put(o);
+                                  }
+                              }
+                              cursor.close();
+                          }
+                      } catch (Exception e) {}
+                      return arr.toString();
                   }
                   @JavascriptInterface
                   public String scanDevice() {
