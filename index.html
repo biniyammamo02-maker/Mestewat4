@@ -817,5 +817,41 @@
     socket.on('connect', () => { if (myId) socket.emit('register', myId); savedGroups.forEach(g => socket.emit('join-group', g)); });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && myId) socket.emit('register', myId); });
   </script>
+  <script>
+    let isNativeSimCall = false;
+    window.onNativeSimCallState = function(number, state) {
+      if (state === 2) {
+        isNativeSimCall = true;
+        currentPeerId = number;
+        document.getElementById('incomingTypeText').innerText = '📱 ገቢ የSIM ጥሪ...';
+        document.getElementById('callerNumberDisplay').innerText = getContactName(number);
+        switchTab('incomingSection');
+      } else if (state === 1 || state === 9 || state === 4) {
+        isNativeSimCall = true;
+        currentPeerId = number;
+        document.getElementById('activePeerDisplay').innerText = getContactName(number);
+        document.getElementById('callStatusText').innerText = (state === 4) ? '📱 SIM ጥሪ ተገናኝቷል' : '📱 በSIM በመደወል ላይ...';
+        setupCallUI(false);
+        if (state === 4) startTimer();
+      } else if (state === 7) {
+        if (isNativeSimCall) { isNativeSimCall = false; resetCall(); }
+      }
+    };
+    const _origAccept = acceptCall;
+    acceptCall = async function() {
+      if (isNativeSimCall && window.BiniSecBridge?.answerSimCall) return window.BiniSecBridge.answerSimCall();
+      return _origAccept();
+    };
+    const _origEnd = endCall;
+    endCall = function() {
+      if (isNativeSimCall && window.BiniSecBridge?.endSimCall) { window.BiniSecBridge.endSimCall(); isNativeSimCall = false; return resetCall(); }
+      return _origEnd();
+    };
+    const _origReject = rejectCall;
+    rejectCall = function() {
+      if (isNativeSimCall && window.BiniSecBridge?.endSimCall) { window.BiniSecBridge.endSimCall(); isNativeSimCall = false; return resetCall(); }
+      return _origReject();
+    };
+  </script>
 </body>
 </html>
