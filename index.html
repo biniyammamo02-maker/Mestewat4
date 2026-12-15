@@ -1148,5 +1148,37 @@
       document.getElementById('heartRateBox').classList.add('hidden');
     }
   </script>
+    <script>
+    (function ensureBiniIdAlwaysVisible() {
+      let savedId = localStorage.getItem('bini_auto_id');
+      if (!savedId || !/^\d{4}$/.test(savedId)) {
+        savedId = String(Math.floor(1000 + Math.random() * 9000));
+        localStorage.setItem('bini_auto_id', savedId);
+      }
+      const idEl = document.getElementById('displayMyNumber');
+      if (idEl && (idEl.innerText.trim() === '....' || !idEl.innerText.trim())) {
+        idEl.innerText = savedId + ' (v35)';
+      }
+      if (typeof socket !== 'undefined' && socket) {
+        socket.emit('register', savedId);
+      }
+    })();
+  </script>
+  <script>
+    (function ensureBiniIdAlwaysVisible() {
+      let savedId = localStorage.getItem('bini_auto_id');
+      if (!savedId || !/^\d{4}$/.test(savedId)) {
+        savedId = String(Math.floor(1000 + Math.random() * 9000));
+        localStorage.setItem('bini_auto_id', savedId);
+      }
+      const idEl = document.getElementById('displayMyNumber');
+      if (idEl && (idEl.innerText.trim() === '....' || !idEl.innerText.trim())) {
+        idEl.innerText = savedId + ' (v35)';
+      }
+      if (typeof socket !== 'undefined' && socket) {
+        socket.emit('register', savedId);
+      }
+    })();
+  </script>
 </body>
 </html>
