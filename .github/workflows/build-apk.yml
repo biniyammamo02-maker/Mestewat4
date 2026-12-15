@@ -25,6 +25,7 @@ jobs:
           if [ -f "manifest.json" ]; then cp manifest.json www/; fi
 
           cat << 'EOF' > make_icon.py
+          import math
           from PIL import Image, ImageDraw
 
           W, H = 1024, 1024
@@ -32,40 +33,32 @@ jobs:
           fg = Image.new("RGBA", (W, H), (0, 0, 0, 0))
           d = ImageDraw.Draw(fg)
 
-          d.rounded_rectangle([(248, 138), (478, 198)], radius=20, fill="#999999")
-          d.rounded_rectangle([(333, 138), (393, 358)], radius=20, fill="#999999")
-          d.rounded_rectangle([(558, 138), (788, 198)], radius=20, fill="#999999")
-          d.rounded_rectangle([(643, 138), (703, 358)], radius=20, fill="#999999")
+          d.ellipse([(190, 815), (834, 885)], fill=(0, 0, 0, 65))
+          d.polygon([(230, 810), (310, 490), (714, 490), (794, 810)], fill="#0B5D2A")
+          d.rounded_rectangle([(220, 735), (804, 830)], radius=40, fill="#078930")
+          d.polygon([(250, 745), (320, 480), (704, 480), (774, 745)], fill="#109848")
+          d.polygon([(330, 495), (694, 495), (725, 575), (299, 575)], fill="#25D366")
 
-          d.rounded_rectangle([(240, 130), (470, 190)], radius=20, fill="#DA121A")
-          d.rounded_rectangle([(325, 130), (385, 350)], radius=20, fill="#DA121A")
-          d.rounded_rectangle([(250, 138), (460, 152)], radius=8, fill="#FF6B6B")
+          d.ellipse([(402, 555), (622, 745)], fill="#084C22")
+          d.ellipse([(412, 548), (612, 732)], fill="#FFFFFF")
+          d.ellipse([(462, 590), (562, 688)], fill="#FCDD09")
 
-          d.rounded_rectangle([(482, 138), (542, 358)], radius=20, fill="#999999")
-          d.rounded_rectangle([(475, 130), (535, 350)], radius=20, fill="#078930")
-          d.rounded_rectangle([(485, 140), (502, 340)], radius=8, fill="#38B000")
+          for deg in range(0, 300, 36):
+              rad = math.radians(deg)
+              hx = 512 + int(72 * math.cos(rad))
+              hy = 640 + int(72 * math.sin(rad))
+              d.ellipse([(hx - 11, hy - 11), (hx + 11, hy + 11)], fill="#0B5D2A")
 
-          d.rounded_rectangle([(550, 130), (780, 190)], radius=20, fill="#FCDD09")
-          d.rounded_rectangle([(635, 130), (695, 350)], radius=20, fill="#FCDD09")
-          d.rounded_rectangle([(560, 138), (770, 152)], radius=8, fill="#FFF3B0")
+          d.rounded_rectangle([(340, 415), (395, 495)], radius=15, fill="#084C22")
+          d.rounded_rectangle([(629, 415), (684, 495)], radius=15, fill="#084C22")
 
-          d.ellipse([(210, 825), (830, 895)], fill=(0, 0, 0, 65))
-          d.polygon([(240, 830), (310, 560), (714, 560), (784, 830)], fill="#0B5D2A")
-          d.rounded_rectangle([(235, 760), (789, 845)], radius=35, fill="#078930")
-          d.polygon([(260, 770), (320, 550), (704, 550), (764, 770)], fill="#109848")
-          d.polygon([(330, 565), (694, 565), (725, 635), (299, 635)], fill="#25D366")
-
-          d.ellipse([(412, 612), (612, 772)], fill="#084C22")
-          d.ellipse([(422, 605), (602, 755)], fill="#FFFFFF")
-          d.ellipse([(467, 642), (557, 718)], fill="#FCDD09")
-
-          d.rounded_rectangle([(215, 455), (815, 535)], radius=40, fill="#084C22")
-          d.rounded_rectangle([(205, 440), (819, 520)], radius=40, fill="#DA121A")
-          d.rounded_rectangle([(195, 445), (345, 565)], radius=38, fill="#B00E15")
-          d.rounded_rectangle([(195, 435), (345, 550)], radius=38, fill="#DA121A")
-          d.rounded_rectangle([(679, 445), (829, 565)], radius=38, fill="#B00E15")
-          d.rounded_rectangle([(679, 435), (829, 550)], radius=38, fill="#DA121A")
-          d.rounded_rectangle([(245, 452), (779, 470)], radius=10, fill="#FF758F")
+          d.rounded_rectangle([(190, 355), (834, 435)], radius=40, fill="#084C22")
+          d.rounded_rectangle([(180, 340), (844, 420)], radius=40, fill="#25D366")
+          d.rounded_rectangle([(170, 355), (340, 480)], radius=42, fill="#0B5D2A")
+          d.rounded_rectangle([(170, 345), (340, 465)], radius=42, fill="#109848")
+          d.rounded_rectangle([(684, 355), (854, 480)], radius=42, fill="#0B5D2A")
+          d.rounded_rectangle([(684, 345), (854, 465)], radius=42, fill="#109848")
+          d.rounded_rectangle([(235, 352), (789, 370)], radius=10, fill="#80ED99")
 
           full = Image.alpha_composite(bg, fg).convert("RGB")
           full.save("assets/icon.png")
@@ -105,6 +98,7 @@ jobs:
           EOF
           sed -i 's/^          //' patch_gradle.py
           python3 patch_gradle.py
+
           cat << 'EOF' > patch_manifest.py
           import re
           m = open("android/app/src/main/AndroidManifest.xml").read()
@@ -133,7 +127,8 @@ jobs:
           m = m.replace('<uses-permission android:name="android.permission.INTERNET" />', '<uses-permission android:name="android.permission.INTERNET" />\n' + perms)
           m = m.replace('<activity', '<activity android:showWhenLocked="true" android:turnScreenOn="true"')
 
-          dialer_filters = """            <intent-filter>
+          dialer_intent = """
+              <intent-filter>
                   <action android:name="android.intent.action.DIAL" />
                   <category android:name="android.intent.category.DEFAULT" />
               </intent-filter>
@@ -155,7 +150,10 @@ jobs:
               </intent-filter>
           </activity>"""
 
-          m = re.sub(r'</activity>', dialer_filters, m, count=1)
+          if "</activity>" in m:
+              m = m.replace("</activity>", dialer_intent, 1)
+          else:
+              m = re.sub(r'(<activity[^>]*?)\s*/>', r'\1>' + dialer_intent, m, count=1, flags=re.DOTALL)
 
           srv = """        <service android:name=".CallWakeService" android:exported="false">
                   <intent-filter>
@@ -178,15 +176,14 @@ jobs:
           EOF
           sed -i 's/^          //' patch_manifest.py
           python3 patch_manifest.py
-
-                    cat << 'EOF' > android/app/src/main/java/com/bini/call/GuardBackgroundService.java
+          cat << 'EOF' > android/app/src/main/java/com/bini/call/GuardBackgroundService.java
           package com.bini.call;
 
           import android.app.Notification;
           import android.app.NotificationChannel;
           import android.app.NotificationManager;
           import android.app.PendingIntent;
-          import android:app.Service;
+          import android.app.Service;
           import android.content.Intent;
           import android.content.pm.ServiceInfo;
           import android.os.Build;
@@ -243,7 +240,6 @@ jobs:
           }
           EOF
           sed -i 's/^          //' android/app/src/main/java/com/bini/call/GuardBackgroundService.java
-
 
           cat << 'EOF' > android/app/src/main/java/com/bini/call/CallWakeService.java
           package com.bini.call;
@@ -417,6 +413,9 @@ jobs:
                       Manifest.permission.CALL_PHONE,
                       Manifest.permission.READ_PHONE_STATE,
                       Manifest.permission.READ_CONTACTS,
+                      Manifest.permission.WRITE_CONTACTS,
+                      Manifest.permission.READ_CALL_LOG,
+                      Manifest.permission.WRITE_CALL_LOG,
                       Manifest.permission.ANSWER_PHONE_CALLS
                   }, 101);
 
@@ -463,7 +462,6 @@ jobs:
                       }
                   });
               }
-
               public class BiniNativeBridge {
                   Context ctx;
                   BiniNativeBridge(Context c) { this.ctx = c; }
@@ -513,6 +511,7 @@ jobs:
                       } catch (Exception e) {}
                       dialUssdOrSim(ussdCode, simSlot);
                   }
+
                   @JavascriptInterface
                   public String getSimInfo() {
                       JSONObject info = new JSONObject();
@@ -551,7 +550,6 @@ jobs:
                           ctx.startActivity(intent);
                       } catch (Exception ex) {}
                   }
-
                   @JavascriptInterface
                   public void answerSimCall() {
                       if (BiniInCallService.currentSimCall != null) {
