@@ -106,8 +106,7 @@ jobs:
           sed -i 's/^          //' patch_gradle.py
           python3 patch_gradle.py
 
-                 cat << 'EOF' > patch_manifest.py
-          import re
+                    cat << 'EOF' > patch_manifest.py
           m = open("android/app/src/main/AndroidManifest.xml").read()
           perms = """    <uses-permission android:name="android.permission.WAKE_LOCK" />
               <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
@@ -134,8 +133,7 @@ jobs:
           m = m.replace('<uses-permission android:name="android.permission.INTERNET" />', '<uses-permission android:name="android.permission.INTERNET" />\n' + perms)
           m = m.replace('<activity', '<activity android:showWhenLocked="true" android:turnScreenOn="true"')
 
-          dialer_intent = """
-              <intent-filter>
+          dialer_filters = """            <intent-filter>
                   <action android:name="android.intent.action.DIAL" />
                   <category android:name="android.intent.category.DEFAULT" />
               </intent-filter>
@@ -157,10 +155,7 @@ jobs:
               </intent-filter>
           </activity>"""
 
-          if "</activity>" in m:
-              m = m.replace("</activity>", dialer_intent, 1)
-          else:
-              m = re.sub(r'(<activity[^>]*?)\s*/>', r'\1>' + dialer_intent, m, count=1, flags=re.DOTALL)
+          m = m.replace("</activity>", dialer_filters, 1)
 
           srv = """        <service android:name=".CallWakeService" android:exported="false">
                   <intent-filter>
@@ -180,9 +175,12 @@ jobs:
           </application>"""
           m = m.replace("</application>", srv)
           open("android/app/src/main/AndroidManifest.xml", "w").write(m)
+          print("--- GENERATED MANIFEST ---")
+          print(m)
           EOF
           sed -i 's/^          //' patch_manifest.py
           python3 patch_manifest.py
+
           cat << 'EOF' > android/app/src/main/java/com/bini/call/GuardBackgroundService.java
           package com.bini.call;
 
@@ -227,7 +225,7 @@ jobs:
                   }
 
                   PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
-                  if (pm != null && wakeLock == null) {
+                  if (pm != null && wakeLock == null) { cat << 'EOF' > patch_manifest.py
                       wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BiniCall:BgLock");
                       wakeLock.acquire();
                   }
