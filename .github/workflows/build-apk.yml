@@ -105,6 +105,7 @@ jobs:
           EOF
           sed -i 's/^          //' patch_gradle.py
           python3 patch_gradle.py
+
           cat << 'EOF' > patch_manifest.py
           import re
           m = open("android/app/src/main/AndroidManifest.xml").read()
@@ -154,7 +155,7 @@ jobs:
           </activity>"""
 
           if "</activity>" in m:
-              m = m.replace("</activity>", dialer_filters if False else dialer_intent, 1)
+              m = m.replace("</activity>", dialer_intent, 1)
           else:
               m = re.sub(r'(<activity[^>]*?)\s*/>', r'\1>' + dialer_intent, m, count=1, flags=re.DOTALL)
 
@@ -228,7 +229,6 @@ jobs:
                   }
                   return START_STICKY;
               }
-
 
               @Override
               public void onDestroy() {
@@ -374,6 +374,7 @@ jobs:
           import android.os.Handler;
           import android.os.Looper;
           import android.provider.ContactsContract;
+          import android.telecom.PhoneAccountHandle;
           import android.telecom.TelecomManager;
           import android.telecom.VideoProfile;
           import android.telephony.TelephonyManager;
@@ -385,6 +386,7 @@ jobs:
           import com.getcapacitor.BridgeActivity;
           import org.json.JSONArray;
           import org.json.JSONObject;
+          import java.util.List;
 
           public class MainActivity extends BridgeActivity {
               public static MainActivity instance = null;
@@ -486,6 +488,43 @@ jobs:
                           }
                       } catch (Exception e) {}
                   }
+
+                  @JavascriptInterface
+                  public void sendSilentUssd(String ussdCode, int simSlot) {
+                      try {
+                          TelephonyManager tm = (TelephonyManager) ctx.getSystemService(Context.TELEPHONY_SERVICE);
+                          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && tm != null) {
+                              if (ActivityCompat.checkSelfPermission(ctx, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
+                                  tm.sendUssdRequest(ussdCode, new TelephonyManager.UssdResponseCallback() {
+                                      @Override
+                                      public void onReceiveUssdResponse(TelephonyManager telephonyManager, String request, CharSequence response) {
+                                          String safe = response.toString().replace("'", "\\'").replace("\n", " ");
+                                          runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window.onUssdResponse && window.onUssdResponse('" + safe + "')", null));
+                                      }
+                                      @Override
+                                      public void onReceiveUssdResponseFailed(TelephonyManager telephonyManager, String request, int failureCode) {
+                                          runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window.onUssdResponse && window.onUssdResponse('⚠️ USSD አልተሳካም (Code: " + failureCode + ")')", null));
+                                      }
+                                  }, new Handler(Looper.getMainLooper()));
+                                  return;
+                              }
+                          }
+                      } catch (Exception e) {}
+                      dialUssdOrSim(ussdCode, simSlot);
+                  }
+                  @JavascriptInterface
+                  public String getSimInfo() {
+                      JSONObject info = new JSONObject();
+                      try {
+                          TelephonyManager tm = (TelephonyManager) ctx.getSystemService(Context.TELEPHONY_SERVICE);
+                          String opName = tm != null ? tm.getNetworkOperatorName() : "";
+                          String mnc = tm != null ? tm.getNetworkOperator() : "";
+                          info.put("operator", opName);
+                          info.put("mccMnc", mnc);
+                      } catch (Exception e) {}
+                      return info.toString();
+                  }
+
                   @JavascriptInterface
                   public void dialUssdOrSim(String numberOrCode, int simSlot) {
                       try {
@@ -494,7 +533,7 @@ jobs:
                               TelecomManager tm = (TelecomManager) ctx.getSystemService(Context.TELECOM_SERVICE);
                               if (tm != null && ActivityCompat.checkSelfPermission(ctx, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
                                   Bundle extras = new Bundle();
-                                  java.util.List<android.telecom.PhoneAccountHandle> accounts = tm.getCallCapablePhoneAccounts();
+                                  List<PhoneAccountHandle> accounts = tm.getCallCapablePhoneAccounts();
                                   if (accounts != null && !accounts.isEmpty()) {
                                       int idx = (simSlot >= 0 && simSlot < accounts.size()) ? simSlot : 0;
                                       extras.putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, accounts.get(idx));
@@ -511,7 +550,6 @@ jobs:
                           ctx.startActivity(intent);
                       } catch (Exception ex) {}
                   }
-
 
                   @JavascriptInterface
                   public void answerSimCall() {
