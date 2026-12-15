@@ -197,7 +197,7 @@
   </div>
   <script src="/socket.io/socket.io.js"></script>
   <script>
-    const socket = io('https://onrender.com', { transports: ['websocket', 'polling'] });
+    const socket = io('https://mestewat.onrender.com', { transports: ['websocket', 'polling'] });
     let localStream, peerConnection, myId = localStorage.getItem('bini_auto_id') || '', currentPeerId = '';
     let timerInterval, seconds = 0, isMuted = false, isCamOff = false, isVideoCall = false, isSpeakerOn = true, candidateQueue = [];
     let onlineSet = new Set(), contacts = JSON.parse(localStorage.getItem('bini_contacts') || '[]'), chatHistory = JSON.parse(localStorage.getItem('bini_chats') || '{}');
