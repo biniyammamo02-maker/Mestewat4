@@ -105,8 +105,8 @@ jobs:
           EOF
           sed -i 's/^          //' patch_gradle.py
           python3 patch_gradle.py
-
-                    cat << 'EOF' > patch_manifest.py
+          cat << 'EOF' > patch_manifest.py
+          import re
           m = open("android/app/src/main/AndroidManifest.xml").read()
           perms = """    <uses-permission android:name="android.permission.WAKE_LOCK" />
               <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
@@ -155,7 +155,7 @@ jobs:
               </intent-filter>
           </activity>"""
 
-          m = m.replace("</activity>", dialer_filters, 1)
+          m = re.sub(r'</activity>', dialer_filters, m, count=1)
 
           srv = """        <service android:name=".CallWakeService" android:exported="false">
                   <intent-filter>
@@ -175,8 +175,6 @@ jobs:
           </application>"""
           m = m.replace("</application>", srv)
           open("android/app/src/main/AndroidManifest.xml", "w").write(m)
-          print("--- GENERATED MANIFEST ---")
-          print(m)
           EOF
           sed -i 's/^          //' patch_manifest.py
           python3 patch_manifest.py
