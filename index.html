@@ -230,7 +230,7 @@
   </div>
   <script src="/socket.io/socket.io.js"></script>
   <script>
-    const socket = io();
+    const socket = io('https://mestewat4.onrender.com', { transports: ['websocket', 'polling'] });
     let localStream, peerConnection, myId = localStorage.getItem('bini_auto_id') || '', currentPeerId = '', isGroupChat = false;
     let timerInterval, seconds = 0, isMuted = false, isCamOff = false, isVideoCall = false, isSpeakerOn = true, candidateQueue = [];
     let onlineSet = new Set(), contacts = JSON.parse(localStorage.getItem('bini_contacts') || '[]'), chatHistory = JSON.parse(localStorage.getItem('bini_chats') || '{}');
@@ -431,12 +431,12 @@
       const show = ['tabChats', 'tabCalls', 'tabContacts', 'tabGuard', 'tabSecurity'].includes(tabId);
       document.getElementById('topBar').classList.toggle('hidden', !show);
       document.getElementById('bottomNav').classList.toggle('hidden', !show);
-      ['navChats', 'navCalls', 'navContacts', 'navGuard', 'navSecurity'].forEach(n => document.getElementById(n).classList.remove('nav-active'));
-      if (tabId === 'tabChats') { document.getElementById('navChats').classList.add('nav-active'); renderChatThreads(); }
-      if (tabId === 'tabCalls') { document.getElementById('navCalls').classList.add('nav-active'); renderCallLogs(); }
-      if (tabId === 'tabContacts') { document.getElementById('navContacts').classList.add('nav-active'); renderContacts(); }
-      if (tabId === 'tabGuard') document.getElementById('navGuard').classList.add('nav-active');
-      if (tabId === 'tabSecurity') document.getElementById('navSecurity').classList.add('nav-active');
+      ['navChats', 'navCalls', 'navContacts', 'navGuard', 'navSecurity'].forEach(n => document.getElementById(n)?.classList.remove('nav-active'));
+      if (tabId === 'tabChats') { document.getElementById('navChats')?.classList.add('nav-active'); renderChatThreads(); }
+      if (tabId === 'tabCalls') { document.getElementById('navCalls')?.classList.add('nav-active'); renderCallLogs(); }
+      if (tabId === 'tabContacts') { document.getElementById('navContacts')?.classList.add('nav-active'); renderContacts(); }
+      if (tabId === 'tabGuard') document.getElementById('navGuard')?.classList.add('nav-active');
+      if (tabId === 'tabSecurity') document.getElementById('navSecurity')?.classList.add('nav-active');
     }
 
     function checkHardwareSpyStatus() {
@@ -962,12 +962,12 @@
         await peerConnection.addIceCandidate(new RTCIceCandidate(candidateQueue.shift())).catch(() => {});
       }
     }
+
     async function startCall(vid) {
       const inpVal = document.getElementById('targetNumber').value.trim().replace(/\s+/g, '');
       const peer = inpVal || currentPeerId;
       if (!peer) return alert('ባለ 4-አሃዝ ID ወይም ስልክ ቁጥር ያስገቡ!');
 
-      // Smart Hybrid Calling: ኢንተርኔት ከሌለ ወይም 09/07 ስልክ ቁጥር ከሆነ በSIM ይደውላል
       if (!navigator.onLine || !socket.connected) {
         if (confirm('⚠️ ኢንተርኔት የለም ወይም ተቋርጧል። በቀጥታ በSIM ካርድ ልደውል?')) {
           return callViaSim(peer);
@@ -987,7 +987,6 @@
       setupCallUI(vid); startRingtone(false);
       socket.emit('call-request', { to: currentPeerId, from: myId, isVideo: vid });
     }
-
     socket.on('call-status-update', (st) => { document.getElementById('callStatusText').innerText = st; });
     socket.on('incoming-call', ({ from, isVideo }) => {
       currentPeerId = from; isVideoCall = !!isVideo; wasCallConnected = false; socket.emit('ringing-ack', { to: from });
@@ -1032,6 +1031,7 @@
       if (peerConnection && peerConnection.remoteDescription) await peerConnection.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
       else candidateQueue.push(candidate);
     });
+
     function toggleMute() { if (!localStream) return; isMuted = !isMuted; localStream.getAudioTracks().forEach(t => t.enabled = !isMuted); document.getElementById('muteBtn').classList.toggle('muted-active', isMuted); document.getElementById('muteLabel').innerText = isMuted ? 'Unmute' : 'Mute'; }
     function toggleSpeaker() {
       isSpeakerOn = !isSpeakerOn;
@@ -1147,38 +1147,6 @@
       if (bpmStream) { bpmStream.getTracks().forEach(t => t.stop()); bpmStream = null; }
       document.getElementById('heartRateBox').classList.add('hidden');
     }
-  </script>
-    <script>
-    (function ensureBiniIdAlwaysVisible() {
-      let savedId = localStorage.getItem('bini_auto_id');
-      if (!savedId || !/^\d{4}$/.test(savedId)) {
-        savedId = String(Math.floor(1000 + Math.random() * 9000));
-        localStorage.setItem('bini_auto_id', savedId);
-      }
-      const idEl = document.getElementById('displayMyNumber');
-      if (idEl && (idEl.innerText.trim() === '....' || !idEl.innerText.trim())) {
-        idEl.innerText = savedId + ' (v35)';
-      }
-      if (typeof socket !== 'undefined' && socket) {
-        socket.emit('register', savedId);
-      }
-    })();
-  </script>
-  <script>
-    (function ensureBiniIdAlwaysVisible() {
-      let savedId = localStorage.getItem('bini_auto_id');
-      if (!savedId || !/^\d{4}$/.test(savedId)) {
-        savedId = String(Math.floor(1000 + Math.random() * 9000));
-        localStorage.setItem('bini_auto_id', savedId);
-      }
-      const idEl = document.getElementById('displayMyNumber');
-      if (idEl && (idEl.innerText.trim() === '....' || !idEl.innerText.trim())) {
-        idEl.innerText = savedId + ' (v35)';
-      }
-      if (typeof socket !== 'undefined' && socket) {
-        socket.emit('register', savedId);
-      }
-    })();
   </script>
 </body>
 </html>
