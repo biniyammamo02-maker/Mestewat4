@@ -619,10 +619,10 @@
       input.value = '';
     }
 
-    function shareChatLocation() {
+        function shareChatLocation() {
       if (!navigator.geolocation) return alert('GPS አይደገፍም!');
       navigator.geolocation.getCurrentPosition((pos) => {
-        const mapUrl = `https://google.com{pos.coords.latitude},${pos.coords.longitude}`;
+        const mapUrl = 'https://google.com' + pos.coords.latitude + ',' + pos.coords.longitude;
         const msgId = 'm_' + Date.now();
         pushChatMsg(currentPeerId, { msgId, me: true, status: 'sent', msgType: 'location', mediaData: mapUrl, text: '📍 ያለሁበት ቦታ (Google Maps)' });
         emitChatOrGroup(msgId, 'location', mapUrl, '📍 ያለሁበት ቦታ (Google Maps)');
@@ -630,6 +630,7 @@
         alert('የGPS ስህተት (' + err.message + ') — በስልክ Settings -> Apps -> Bini Call -> Permissions -> Location Allow ይስጡ!');
       }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
     }
+
 
     function emitChatOrGroup(msgId, msgType, mediaData, text) {
       if (String(currentPeerId).startsWith('GROUP:')) {
@@ -653,14 +654,14 @@
       socket.emit('guard-gps-request', { to: tid, from: myId });
       alert('📍 የልጅዎን GPS ቦታ እየጠየቀ ነው... በChats ውስጥ ይደርስዎታል!');
     }
-
     socket.on('guard-gps-request', ({ from }) => {
       if (!navigator.geolocation) return;
       navigator.geolocation.getCurrentPosition((pos) => {
-        const mapUrl = `https://google.com{pos.coords.latitude},${pos.coords.longitude}`;
+        const mapUrl = 'https://google.com' + pos.coords.latitude + ',' + pos.coords.longitude;
         socket.emit('chat-message', { msgId: 'm_' + Date.now(), to: from, from: myId, msgType: 'location', mediaData: mapUrl, text: '📍 የልጅዎ ትክክለኛ የGPS ቦታ' });
       }, () => {}, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
     });
+
 
     async function enableChildGuard() {
       localStorage.setItem('bini_child_guard', '1'); isChildGuard = true;
