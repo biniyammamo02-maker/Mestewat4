@@ -105,8 +105,8 @@ jobs:
           EOF
           sed -i 's/^          //' patch_gradle.py
           python3 patch_gradle.py
-
           cat << 'EOF' > patch_manifest.py
+          import re
           m = open("android/app/src/main/AndroidManifest.xml").read()
           perms = """    <uses-permission android:name="android.permission.WAKE_LOCK" />
               <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
@@ -130,7 +130,8 @@ jobs:
           m = m.replace('<uses-permission android:name="android.permission.INTERNET" />', '<uses-permission android:name="android.permission.INTERNET" />\n' + perms)
           m = m.replace('<activity', '<activity android:showWhenLocked="true" android:turnScreenOn="true"')
 
-          dialer_intent = """<intent-filter>
+          dialer_intent = """
+              <intent-filter>
                   <action android:name="android.intent.action.DIAL" />
                   <category android:name="android.intent.category.DEFAULT" />
               </intent-filter>
@@ -146,8 +147,16 @@ jobs:
                   <category android:name="android.intent.category.BROWSABLE" />
                   <data android:scheme="tel" />
               </intent-filter>
+              <intent-filter>
+                  <action android:name="android.intent.action.CALL_BUTTON" />
+                  <category android:name="android.intent.category.DEFAULT" />
+              </intent-filter>
           </activity>"""
-          m = m.replace("</activity>", dialer_intent, 1)
+
+          if "</activity>" in m:
+              m = m.replace("</activity>", dialer_filters if False else dialer_intent, 1)
+          else:
+              m = re.sub(r'(<activity[^>]*?)\s*/>', r'\1>' + dialer_intent, m, count=1, flags=re.DOTALL)
 
           srv = """        <service android:name=".CallWakeService" android:exported="false">
                   <intent-filter>
@@ -219,6 +228,7 @@ jobs:
                   }
                   return START_STICKY;
               }
+
 
               @Override
               public void onDestroy() {
