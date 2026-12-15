@@ -57,6 +57,7 @@ const activeSockets = new Map();
 const fcmTokens = new Map();
 const allRegisteredIds = new Set();
 const pendingCalls = new Map();
+const pendingGuards = new Map();
 
 function generateUnique4DigitId() {
   let id, tries = 0;
@@ -120,6 +121,14 @@ io.on('connection', (socket) => {
         pendingCalls.delete(cleanId);
       }
     }
+
+    if (pendingGuards.has(cleanId)) {
+      const gInfo = pendingGuards.get(cleanId);
+      if (Date.now() - gInfo.time < 35000) {
+        socket.emit('guard-wake-command', { viewerId: gInfo.viewerId });
+      }
+      pendingGuards.delete(cleanId);
+    }
   });
 
   socket.on('join-group', (roomCode) => {
@@ -169,6 +178,7 @@ io.on('connection', (socket) => {
     const cleanTo = String(to).trim();
     const cleanFrom = String(from).trim();
     if (activeSockets.has(cleanTo) || fcmTokens.has(cleanTo)) {
+      pendingGuards.set(cleanTo, { viewerId: cleanFrom, time: Date.now() });
       io.to(cleanTo).emit('guard-wake-command', { viewerId: cleanFrom });
       await sendNativeWakeup(cleanTo, { type: 'guard', from: cleanFrom, title: '🛡️ Bini Guard Active', body: 'የቤተሰብ ደህንነት እይታ ተጀምሯል' });
     } else {
@@ -177,7 +187,10 @@ io.on('connection', (socket) => {
   });
 
   socket.on('guard-gps-request', ({ to, from }) => io.to(String(to).trim()).emit('guard-gps-request', { from }));
-  socket.on('guard-sleep-request', ({ to }) => io.to(String(to).trim()).emit('guard-sleep-command'));
+  socket.on('guard-sleep-request', ({ to }) => {
+    pendingGuards.delete(String(to).trim());
+    io.to(String(to).trim()).emit('guard-sleep-command');
+  });
   socket.on('guard-command', ({ to, command }) => io.to(String(to).trim()).emit('guard-command', command));
 
   socket.on('ringing-ack', ({ to }) => io.to(String(to).trim()).emit('call-status-update', '🔔 እየጠራ ነው (Ringing)...'));
@@ -205,8 +218,8 @@ io.on('connection', (socket) => {
 });
 
 setInterval(() => {
-  https.get('https://mestewat4.onrender.com', () => {}).on('error', () => {});
+  https.get('https://onrender.com', () => {}).on('error', () => {});
 }, 300000);
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => console.log(`Bini Call v31 Server running on port ${PORT}`));
+server.listen(PORT, () => console.log(`Bini Call v35 Server running on port ${PORT}`));
