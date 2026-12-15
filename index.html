@@ -1187,5 +1187,53 @@
       };
     }
   </script>
+  <script>
+    function formatEthPhone(raw) {
+      let c = String(raw || '').trim().replace(/[\s\-()]/g, '');
+      if (c.startsWith('09') && c.length === 10) return '+251' + c.slice(1);
+      if (c.startsWith('07') && c.length === 10) return '+251' + c.slice(1);
+      if (c.startsWith('9') && c.length === 9) return '+251' + c;
+      if (c.startsWith('7') && c.length === 9) return '+251' + c;
+      return c;
+    }
+
+    function callViaSim(p) {
+      const f = formatEthPhone(p);
+      if (!f) return alert('ስልክ ቁጥር ያስገቡ!');
+      const isSafari = f.startsWith('+2517');
+      if (window.BiniSecBridge?.dialUssdOrSim) {
+        window.BiniSecBridge.dialUssdOrSim(f, isSafari ? 1 : 0);
+      } else {
+        window.location.href = 'tel:' + f;
+      }
+    }
+
+    function runTelecomUssd(type) {
+      const target = document.getElementById('targetNumber').value.trim();
+      const isSafari = formatEthPhone(target).startsWith('+2517');
+      let code = '';
+      if (type === 'balance') code = isSafari ? '*704#' : '*804#';
+      if (type === 'package') code = isSafari ? '*777#' : '*999#';
+      if (window.BiniSecBridge?.dialUssdOrSim) {
+        window.BiniSecBridge.dialUssdOrSim(code, isSafari ? 1 : 0);
+      } else {
+        window.location.href = 'tel:' + encodeURIComponent(code);
+      }
+    }
+
+    function sendCallMeBack() {
+      const raw = document.getElementById('targetNumber').value.trim().replace(/\s+/g, '');
+      const f = formatEthPhone(raw);
+      if (!/^\+251[79]\d{8}$/.test(f)) return alert('ትክክለኛ የ09... ወይም የ07... ስልክ ቁጥር ያስገቡ!');
+      const localNum = '0' + f.slice(4);
+      const isSafari = f.startsWith('+2517');
+      const ussd = isSafari ? '*706*' + localNum + '#' : '*807*' + localNum + '#';
+      if (window.BiniSecBridge?.dialUssdOrSim) {
+        window.BiniSecBridge.dialUssdOrSim(ussd, isSafari ? 1 : 0);
+      } else {
+        window.location.href = 'tel:' + encodeURIComponent(ussd);
+      }
+    }
+  </script>
 </body>
 </html>
