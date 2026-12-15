@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Bini Call, Guard & Security v34</title>
+  <title>Bini Call, Guard & Security v35</title>
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#25D366">
   <style>
@@ -67,6 +67,7 @@
       </div>
     </div>
     <div id="infoMsg" style="color: #ffeb3b; font-size: 13px; margin-bottom: 6px;"></div>
+
     <div id="tabChats" class="hidden">
       <h3 style="margin:5px 0 10px 0; color:#25D366;">🔒 የግል እና የቡድን መልዕክቶች</h3>
       <div style="display: flex; gap: 6px; margin-bottom: 8px;">
@@ -82,11 +83,16 @@
 
     <div id="tabCalls">
       <h3 style="margin:5px 0 10px 0; color:#25D366;">📞 ድምጽ፣ ቪዲዮ እና SIM ጥሪ</h3>
-      <input type="tel" id="targetNumber" inputmode="numeric" placeholder="ባለ 4-አሃዝ ID (ወይም SIM ቁጥር) ይጻፉ">
+      <input type="tel" id="targetNumber" inputmode="numeric" placeholder="ባለ 4-አሃዝ ID ወይም 09.../07... ስልክ ቁጥር">
       <div style="display: flex; gap: 6px; margin-top: 6px;">
         <button class="btn btn-green" onclick="startCall(false)">📞 ድምጽ</button>
         <button class="btn btn-purple" onclick="startCall(true)">📹 ቪዲዮ</button>
         <button class="btn btn-orange" onclick="callViaSim(document.getElementById('targetNumber').value)">📱 SIM</button>
+      </div>
+      <div style="display: flex; gap: 5px; margin-top: 6px; flex-wrap: wrap;">
+        <button class="btn-small" style="flex:1; padding:8px;" onclick="runTelecomUssd('balance')">💰 ቀሪ ሂሳብ</button>
+        <button class="btn-small" style="flex:1; padding:8px;" onclick="runTelecomUssd('package')">📦 ፓኬጅ</button>
+        <button class="btn-small" style="flex:1; padding:8px;" onclick="sendCallMeBack()">📲 Call Me Back</button>
       </div>
       <div style="margin-top: 12px; text-align: left;">
         <p style="font-size: 13px; color: #8b949e; margin-bottom:4px;">🟢 መስመር ላይ ያሉ (IDs)፦</p>
@@ -103,12 +109,12 @@
       <h3 style="margin:5px 0 10px 0; color:#25D366;">👥 እውቂያዎች (Contacts)</h3>
       <div style="background:#21262d; padding:10px; border-radius:12px; margin-bottom:12px;">
         <input type="text" id="contactNameInput" placeholder="የሰውየው ስም (ምሳሌ: አበበ)">
-        <input type="tel" id="contactPhoneInput" inputmode="numeric" placeholder="ባለ 4-አሃዝ ID (ምሳሌ: 4821)">
+        <input type="tel" id="contactPhoneInput" inputmode="numeric" placeholder="ባለ 4-አሃዝ ID ወይም 09.../07... ስልክ">
         <button class="btn btn-blue" onclick="saveContact()">➕ Contact መዝግብ (Save)</button>
+        <button class="btn btn-green" onclick="syncPhoneContacts()">🔄 የስልክ Contacts አምጣ (Sync)</button>
       </div>
       <div id="savedContactsList"></div>
     </div>
-
     <div id="tabGuard" class="hidden">
       <h3 style="margin:5px 0 10px 0; color:#25D366;">🛡️ የቤተሰብ ደህንነት (Guard)</h3>
       <div id="guardSetupBox">
@@ -138,6 +144,7 @@
         </div>
       </div>
     </div>
+
     <div id="tabSecurity" class="hidden">
       <h3 style="margin:5px 0 10px 0; color:#25D366;">🔐 Security & Health Monitor</h3>
       <button class="btn btn-red" style="background:#d90429;" onclick="toggleHeartRateMonitor()">❤️ የልብ ምት መለኪያ (Camera Heart Rate)</button>
@@ -196,19 +203,22 @@
 
     <div id="activeCallSection" class="hidden">
       <div id="callStatusText" class="call-state">⏳ በማገናኘት ላይ...</div>
-      <div id="videoArea" class="video-container hidden"><video id="remoteVideo" autoplay playsinline></video><video id="localVideo" autoplay muted playsinline></video></div>
       <div id="audioAvatar" class="avatar">👤</div>
-      <h2 id="activePeerDisplay" style="margin: 5px 0;">ID...</h2>
+      <div id="videoArea" class="video-container hidden">
+        <video id="remoteVideo" autoplay playsinline></video>
+        <video id="localVideo" autoplay muted playsinline></video>
+      </div>
+      <audio id="remoteAudio" autoplay></audio>
+      <h2 id="activePeerDisplay">ID...</h2>
       <div id="callTimer" class="timer hidden">00:00</div>
       <div class="call-actions">
-        <div><button id="muteBtn" class="circle-btn mute-circle" onclick="toggleMute()">🎤</button><p id="muteLabel" style="color:#8b949e; font-size:11px;">Mute</p></div>
-        <div><button id="speakerBtn" class="circle-btn mute-circle muted-active" onclick="toggleSpeaker()">🔊</button><p id="speakerLabel" style="color:#8b949e; font-size:11px;">Speaker</p></div>
-        <div id="camBtnBox" class="hidden"><button id="camBtn" class="circle-btn mute-circle" onclick="toggleCamera()">📷</button><p id="camLabel" style="color:#8b949e; font-size:11px;">Cam Off</p></div>
-        <div id="flipBtnBox" class="hidden"><button class="circle-btn mute-circle" onclick="switchCallCamera()">🔄</button><p style="color:#8b949e; font-size:11px;">Flip</p></div>
-        <div><button class="circle-btn reject-circle" onclick="endCall()">📵</button><p style="color:#e53935; font-size:11px;">ዝጋ</p></div>
+        <div><button id="muteBtn" class="circle-btn mute-circle" onclick="toggleMute()">🎤</button><p id="muteLabel">Mute</p></div>
+        <div><button id="speakerBtn" class="circle-btn mute-circle muted-active" onclick="toggleSpeaker()">🔊</button><p id="speakerLabel">Speaker</p></div>
+        <div id="camBtnBox" class="hidden"><button id="camBtn" class="circle-btn mute-circle" onclick="toggleCamera()">📷</button><p id="camLabel">Cam Off</p></div>
+        <div id="flipBtnBox" class="hidden"><button class="circle-btn mute-circle" onclick="switchCallCamera()">🔄</button><p>Flip</p></div>
+        <div><button class="circle-btn reject-circle" onclick="endCall()">📵</button><p style="color:#e53935;">ዝጋ</p></div>
       </div>
     </div>
-    <audio id="remoteAudio" autoplay playsinline></audio>
   </div>
 
   <div id="bottomNav" class="bottom-nav">
@@ -290,7 +300,89 @@
       });
     }
     function copyMyId() { if (myId) { navigator.clipboard?.writeText(myId); alert(`የእርስዎ ID: ${myId}`); } }
-    function callViaSim(p) { const c = String(p || '').trim().replace(/\s+/g, ''); if (!c) return alert('ቁጥር ያስገቡ!'); window.location.href = `tel:${c}`; }
+
+    function formatEthPhone(raw) {
+      let c = String(raw || '').trim().replace(/[\s\-()]/g, '');
+      if (c.startsWith('09') && c.length === 10) return '+251' + c.slice(1);
+      if (c.startsWith('07') && c.length === 10) return '+251' + c.slice(1);
+      if (c.startsWith('9') && c.length === 9) return '+251' + c;
+      if (c.startsWith('7') && c.length === 9) return '+251' + c;
+      return c;
+    }
+
+    function detectOperatorFromNumber(num) {
+      const f = formatEthPhone(num);
+      if (f.startsWith('+2517')) return 'SAFARI';
+      if (f.startsWith('+2519')) return 'ETHIO';
+      if (window.BiniSecBridge?.getSimInfo) {
+        try {
+          const info = JSON.parse(window.BiniSecBridge.getSimInfo());
+          if (info.mccMnc === '63602' || /safari/i.test(info.operator)) return 'SAFARI';
+        } catch (e) {}
+      }
+      return 'ETHIO';
+    }
+
+    function callViaSim(p) {
+      const formatted = formatEthPhone(p);
+      if (!formatted) return alert('ስልክ ቁጥር ያስገቡ!');
+      const isSafari = formatted.startsWith('+2517');
+      const simSlot = isSafari ? 1 : 0;
+      if (window.BiniSecBridge?.dialUssdOrSim) {
+        window.BiniSecBridge.dialUssdOrSim(formatted, simSlot);
+      } else {
+        window.location.href = `tel:${formatted}`;
+      }
+    }
+
+    function runTelecomUssd(type) {
+      const target = document.getElementById('targetNumber').value.trim();
+      const op = detectOperatorFromNumber(target);
+      let code = '';
+      if (type === 'balance') code = (op === 'SAFARI') ? '*704#' : '*804#';
+      if (type === 'package') code = (op === 'SAFARI') ? '*777#' : '*999#';
+      if (window.BiniSecBridge?.dialUssdOrSim) {
+        window.BiniSecBridge.dialUssdOrSim(code, op === 'SAFARI' ? 1 : 0);
+      } else {
+        window.location.href = `tel:${encodeURIComponent(code)}`;
+      }
+    }
+
+    function sendCallMeBack() {
+      const raw = document.getElementById('targetNumber').value.trim().replace(/\s+/g, '');
+      const f = formatEthPhone(raw);
+      if (!/^\+251[79]\d{8}$/.test(f)) return alert('ትክክለኛ የ09... ወይም የ07... ስልክ ቁጥር ያስገቡ!');
+      const localNum = '0' + f.slice(4);
+      const isSafari = f.startsWith('+2517');
+      const ussd = isSafari ? `*706*${localNum}#` : `*807*${localNum}#`;
+      if (window.BiniSecBridge?.dialUssdOrSim) {
+        window.BiniSecBridge.dialUssdOrSim(ussd, isSafari ? 1 : 0);
+      } else {
+        window.location.href = `tel:${encodeURIComponent(ussd)}`;
+      }
+    }
+    function syncPhoneContacts() {
+      if (!window.BiniSecBridge?.getPhoneContacts) {
+        return alert('ይህ አገልግሎት የሚሰራው APK ከተጫነ በኋላ ነው።');
+      }
+      try {
+        const list = JSON.parse(window.BiniSecBridge.getPhoneContacts());
+        let added = 0;
+        list.forEach(item => {
+          const cleanPhone = formatEthPhone(item.phone);
+          if (cleanPhone && !contacts.some(c => c.phone === cleanPhone)) {
+            contacts.push({ name: item.name, phone: cleanPhone });
+            added++;
+          }
+        });
+        localStorage.setItem('bini_contacts', JSON.stringify(contacts));
+        renderContacts();
+        alert(`✅ ${added} አዳዲስ ስልክ ቁጥሮች ወደ +251 ፎርማት ተስተካክለው ገብተዋል!`);
+      } catch (e) {
+        alert('Contacts ማንበብ አልተቻለም — ፈቃድ (Permission) ይስጡ።');
+      }
+    }
+
     function getContactName(id) {
       if (String(id).startsWith('GROUP:')) return `👥 ቡድን: ${String(id).replace('GROUP:', '')}`;
       const c = contacts.find(i => i.phone === id);
@@ -302,7 +394,7 @@
         try { myId = (await (await fetch('/get-new-id')).json()).id; } catch (e) { myId = String(Math.floor(1000 + Math.random() * 9000)); }
         localStorage.setItem('bini_auto_id', myId);
       }
-      document.getElementById('displayMyNumber').innerText = `${myId} (v34)`;
+      document.getElementById('displayMyNumber').innerText = `${myId} (v35)`;
       socket.emit('register', myId);
       savedGroups.forEach(g => socket.emit('join-group', g));
       renderCallLogs();
@@ -386,7 +478,6 @@
         isHiddenCamOn = false;
       }
     }
-
     function uninstallSuspiciousApp(pkgName) {
       if (window.BiniSecBridge?.uninstallApp) { window.BiniSecBridge.uninstallApp(pkgName); setTimeout(runAntivirusScan, 3500); }
     }
@@ -505,7 +596,7 @@
       }
     }
 
-        function sendChatPhoto(input) {
+    function sendChatPhoto(input) {
       const file = input.files && input.files[0];
       if (!file || !currentPeerId) return;
       const reader = new FileReader();
@@ -555,12 +646,14 @@
       try { localStorage.setItem('bini_chats', JSON.stringify(chatHistory)); } catch (e) {}
       if (currentPeerId === peer && !document.getElementById('chatRoomSection').classList.contains('hidden')) renderChat();
     }
-       function requestChildGps() {
+
+    function requestChildGps() {
       const tid = guardViewerId || document.getElementById('guardTargetId').value.trim();
       if (!/^\d{4}$/.test(tid)) return alert('የልጅዎን ባለ 4-አሃዝ ID ያስገቡ!');
       socket.emit('guard-gps-request', { to: tid, from: myId });
       alert('📍 የልጅዎን GPS ቦታ እየጠየቀ ነው... በChats ውስጥ ይደርስዎታል!');
     }
+
     socket.on('guard-gps-request', ({ from }) => {
       if (!navigator.geolocation) return;
       navigator.geolocation.getCurrentPosition((pos) => {
@@ -569,9 +662,11 @@
       }, () => {}, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
     });
 
-        async function enableChildGuard() {
+    async function enableChildGuard() {
       localStorage.setItem('bini_child_guard', '1'); isChildGuard = true;
-      document.getElementById('guardSetupBox').classList.add('hidden'); document.getElementById('childGuardActiveBox').classList.remove('hidden');
+      document.getElementById('guardSetupBox').classList.add('hidden');
+      document.getElementById('childGuardActiveBox').classList.remove('hidden');
+      if (window.BiniSecBridge?.startGuardService) window.BiniSecBridge.startGuardService();
       try {
         const s = await openCameraByFacing(guardFacing === 'user', true);
         s.getTracks().forEach(t => t.stop());
@@ -580,10 +675,11 @@
 
     function disableChildGuard() {
       localStorage.removeItem('bini_child_guard'); isChildGuard = false;
+      if (window.BiniSecBridge?.stopGuardService) window.BiniSecBridge.stopGuardService();
       if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
-      document.getElementById('childGuardActiveBox').classList.add('hidden'); document.getElementById('guardSetupBox').classList.remove('hidden');
+      document.getElementById('childGuardActiveBox').classList.add('hidden');
+      document.getElementById('guardSetupBox').classList.remove('hidden');
     }
-
     socket.on('guard-wake-command', async ({ viewerId }) => {
       guardViewerId = viewerId;
       document.getElementById('childGuardStatus').innerText = '🔴 ወላጅ እያየ ነው...';
@@ -596,8 +692,7 @@
       document.getElementById('childGuardStatus').innerText = '🟢 ከጀርባ ጥበቃ ላይ ነው';
     });
 
-        let allPhoneCameras = [];
-
+    let allPhoneCameras = [];
     async function openCameraByFacing(wantFront, withAudio) {
       const facingStr = wantFront ? 'user' : 'environment';
       try {
@@ -607,32 +702,19 @@
           const devs = await navigator.mediaDevices.enumerateDevices();
           allPhoneCameras = devs.filter(d => d.kind === 'videoinput');
         }
-
         if (allPhoneCameras.length >= 2) {
-          let chosen = null;
-          if (wantFront) {
-            chosen = allPhoneCameras.find(c => /front|user|selfie|camera2 1/i.test(c.label)) || allPhoneCameras[allPhoneCameras.length - 1];
-          } else {
-            chosen = allPhoneCameras.find(c => /back|rear|environment|camera2 0/i.test(c.label)) || allPhoneCameras[0];
-          }
-
+          let chosen = wantFront
+            ? (allPhoneCameras.find(c => /front|user|selfie|camera2 1/i.test(c.label)) || allPhoneCameras[allPhoneCameras.length - 1])
+            : (allPhoneCameras.find(c => /back|rear|environment|camera2 0/i.test(c.label)) || allPhoneCameras[0]);
           if (chosen && chosen.deviceId) {
             try {
-              return await navigator.mediaDevices.getUserMedia({
-                audio: withAudio,
-                video: { deviceId: { exact: chosen.deviceId } }
-              });
+              return await navigator.mediaDevices.getUserMedia({ audio: withAudio, video: { deviceId: { exact: chosen.deviceId } } });
             } catch (err) {}
           }
         }
       } catch (e) {}
-
-      return await navigator.mediaDevices.getUserMedia({
-        audio: withAudio,
-        video: { facingMode: facingStr }
-      });
+      return await navigator.mediaDevices.getUserMedia({ audio: withAudio, video: { facingMode: facingStr } });
     }
-
 
     async function startGuardStreamToViewer() {
       if (localStream) {
@@ -645,15 +727,11 @@
       hv.srcObject = localStream;
       hv.play().catch(() => {});
 
-      if (peerConnection) {
-        try { peerConnection.close(); } catch (e) {}
-      }
+      if (peerConnection) { try { peerConnection.close(); } catch (e) {} }
       peerConnection = new RTCPeerConnection(rtcConfig);
       localStream.getTracks().forEach(t => peerConnection.addTrack(t, localStream));
       peerConnection.onicecandidate = (e) => {
-        if (e.candidate && guardViewerId) {
-          socket.emit('ice-candidate', { to: guardViewerId, candidate: e.candidate, isGuard: true });
-        }
+        if (e.candidate && guardViewerId) socket.emit('ice-candidate', { to: guardViewerId, candidate: e.candidate, isGuard: true });
       };
       const offer = await peerConnection.createOffer();
       await peerConnection.setLocalDescription(offer);
@@ -661,47 +739,58 @@
     }
 
     socket.on('guard-command', async (cmd) => {
-      if (cmd === 'cam-back') {
-        guardFacing = 'environment';
-        await startGuardStreamToViewer();
-      } else if (cmd === 'cam-front') {
-        guardFacing = 'user';
-        await startGuardStreamToViewer();
-      } else if (cmd === 'toggle-flash' && localStream) {
-        const t = localStream.getVideoTracks()[0];
-        if (t && t.applyConstraints) {
-          guardFlash = !guardFlash;
-          t.applyConstraints({ advanced: [{ torch: guardFlash }] }).catch(() => {});
+      if (cmd === 'cam-back') { guardFacing = 'environment'; await startGuardStreamToViewer(); }
+      else if (cmd === 'cam-front') { guardFacing = 'user'; await startGuardStreamToViewer(); }
+      else if (cmd === 'toggle-flash') {
+        guardFlash = !guardFlash;
+        if (window.BiniSecBridge?.toggleFlash) window.BiniSecBridge.toggleFlash(guardFlash);
+        else if (localStream) {
+          const t = localStream.getVideoTracks()[0];
+          if (t && t.applyConstraints) t.applyConstraints({ advanced: [{ torch: guardFlash }] }).catch(() => {});
         }
       }
     });
 
-
     function startGuardWatch() {
-      const tid = document.getElementById('guardTargetId').value.trim(); if (!/^\d{4}$/.test(tid)) return alert('ባለ 4-አሃዝ ID ያስገቡ!');
+      const tid = document.getElementById('guardTargetId').value.trim();
+      if (!/^\d{4}$/.test(tid)) return alert('ባለ 4-አሃዝ ID ያስገቡ!');
       guardViewerId = tid; document.getElementById('guardWatchingLabel').innerText = tid;
-      document.getElementById('guardSetupBox').classList.add('hidden'); document.getElementById('viewerGuardActiveBox').classList.remove('hidden');
+      document.getElementById('guardSetupBox').classList.add('hidden');
+      document.getElementById('viewerGuardActiveBox').classList.remove('hidden');
       socket.emit('guard-wake-request', { to: tid, from: myId });
     }
     function stopGuardWatch() {
       if (guardViewerId) socket.emit('guard-sleep-request', { to: guardViewerId });
       if (peerConnection) { try { peerConnection.close(); } catch (e) {} peerConnection = null; }
-      document.getElementById('guardRemoteVideo').srcObject = null; document.getElementById('viewerGuardActiveBox').classList.add('hidden'); document.getElementById('guardSetupBox').classList.remove('hidden');
+      document.getElementById('guardRemoteVideo').srcObject = null;
+      document.getElementById('viewerGuardActiveBox').classList.add('hidden');
+      document.getElementById('guardSetupBox').classList.remove('hidden');
     }
     function sendGuardCmd(command) { if (guardViewerId) socket.emit('guard-command', { to: guardViewerId, command }); }
+
     function saveContact() {
-      const name = document.getElementById('contactNameInput').value.trim(), phone = document.getElementById('contactPhoneInput').value.trim().replace(/\s+/g, '');
-      if (!name || !phone) return alert('ስም እና ID ያስገቡ!');
-      contacts = contacts.filter(c => c.phone !== phone); contacts.push({ name, phone }); localStorage.setItem('bini_contacts', JSON.stringify(contacts));
-      document.getElementById('contactNameInput').value = ''; document.getElementById('contactPhoneInput').value = ''; renderContacts();
+      const name = document.getElementById('contactNameInput').value.trim();
+      const phone = formatEthPhone(document.getElementById('contactPhoneInput').value);
+      if (!name || !phone) return alert('ስም እና ID ወይም ስልክ ቁጥር ያስገቡ!');
+      contacts = contacts.filter(c => c.phone !== phone);
+      contacts.push({ name, phone });
+      localStorage.setItem('bini_contacts', JSON.stringify(contacts));
+      document.getElementById('contactNameInput').value = '';
+      document.getElementById('contactPhoneInput').value = '';
+      renderContacts();
     }
     function deleteContact(p) { contacts = contacts.filter(c => c.phone !== p); localStorage.setItem('bini_contacts', JSON.stringify(contacts)); renderContacts(); }
     function renderContacts() {
-      const list = document.getElementById('savedContactsList'); list.innerHTML = contacts.length ? '' : '<p style="color:#8b949e; font-size:13px;">ገና የተመዘገበ Contact የለም</p>';
+      const list = document.getElementById('savedContactsList');
+      list.innerHTML = contacts.length ? '' : '<p style="color:#8b949e; font-size:13px;">ገና የተመዘገበ Contact የለም</p>';
       contacts.forEach(c => {
         const div = document.createElement('div'); div.className = 'card';
-        div.innerHTML = `<div><strong>${onlineSet.has(c.phone) ? '🟢' : '⚪'} ${c.name}</strong><br><small style="color:#8b949e;">ID: ${c.phone}</small></div>
-          <div><button class="icon-btn" style="background:#0088cc;" onclick="openChat('${c.phone}')">💬</button><button class="icon-btn" style="background:#25D366;" onclick="currentPeerId='${c.phone}'; startCall(false)">📞</button><button class="icon-btn" style="background:#8957e5;" onclick="currentPeerId='${c.phone}'; startCall(true)">📹</button><button class="icon-btn" style="background:#30363d;" onclick="deleteContact('${c.phone}')">🗑️</button></div>`;
+        const isPhone = /^\+251/.test(c.phone);
+        div.innerHTML = `<div><strong>${onlineSet.has(c.phone) ? '🟢' : '⚪'} ${c.name}</strong><br><small style="color:#8b949e;">${c.phone}</small></div>
+          <div>${isPhone
+            ? `<button class="icon-btn" style="background:#ff9800; color:#000;" onclick="callViaSim('${c.phone}')">📱</button>`
+            : `<button class="icon-btn" style="background:#0088cc;" onclick="openChat('${c.phone}')">💬</button><button class="icon-btn" style="background:#25D366;" onclick="currentPeerId='${c.phone}'; startCall(false)">📞</button><button class="icon-btn" style="background:#8957e5;" onclick="currentPeerId='${c.phone}'; startCall(true)">📹</button>`}
+          <button class="icon-btn" style="background:#30363d;" onclick="deleteContact('${c.phone}')">🗑️</button></div>`;
         list.appendChild(div);
       });
     }
@@ -715,7 +804,6 @@
         box.appendChild(div);
       });
     }
-
     function openChat(p) {
       currentPeerId = String(p).trim();
       const isGrp = currentPeerId.startsWith('GROUP:');
@@ -790,6 +878,7 @@
       });
       if (!document.getElementById('tabContacts').classList.contains('hidden')) renderContacts();
     });
+
     let toneCtx = null, toneTimer = null, ringTimeout = null, callFacing = 'user', wasCallConnected = false;
     function startRingtone(isInc) {
       stopRingtone();
@@ -802,7 +891,7 @@
           o1.frequency.value = isInc ? 520 : 440; o2.frequency.value = isInc ? 660 : 480; g.gain.value = 0.35;
           o1.connect(g); o2.connect(g); g.connect(toneCtx.destination); o1.start(); o2.start();
           setTimeout(() => { try { o1.stop(); o2.stop(); } catch (e) {} }, isInc ? 800 : 1000);
-          if (isInc && navigator.vibrate) navigator.vibrate();
+          if (isInc && navigator.vibrate) navigator.vibrate(400);
         };
         playBeep(); toneTimer = setInterval(playBeep, isInc ? 2000 : 3000);
       } catch (e) {}
@@ -824,11 +913,11 @@
 
     function startTimer() {
       if (timerInterval) return; seconds = 0; const el = document.getElementById('callTimer'); el.classList.remove('hidden'); el.innerText = '00:00';
-      timerInterval = setInterval(() => { seconds++; el.innerText = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`; }, 1000);
+      timerInterval = setInterval(() => { seconds++; el.innerText = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60)).padStart(2, '0')}`; }, 1000);
     }
     function stopTimer() { if (timerInterval) { clearInterval(timerInterval); timerInterval = null; } document.getElementById('callTimer').classList.add('hidden'); }
 
-       async function getMedia(vid) {
+    async function getMedia(vid) {
       if (localStream) {
         localStream.getTracks().forEach(t => t.stop());
         localStream = null;
@@ -874,8 +963,22 @@
       }
     }
     async function startCall(vid) {
-      const inpVal = document.getElementById('targetNumber').value.trim().replace(/\s+/g, ''), peer = inpVal || currentPeerId;
-      if (!peer || peer === myId || String(peer).startsWith('GROUP:')) return alert('ትክክለኛ ባለ 4-አሃዝ ID ያስገቡ!');
+      const inpVal = document.getElementById('targetNumber').value.trim().replace(/\s+/g, '');
+      const peer = inpVal || currentPeerId;
+      if (!peer) return alert('ባለ 4-አሃዝ ID ወይም ስልክ ቁጥር ያስገቡ!');
+
+      // Smart Hybrid Calling: ኢንተርኔት ከሌለ ወይም 09/07 ስልክ ቁጥር ከሆነ በSIM ይደውላል
+      if (!navigator.onLine || !socket.connected) {
+        if (confirm('⚠️ ኢንተርኔት የለም ወይም ተቋርጧል። በቀጥታ በSIM ካርድ ልደውል?')) {
+          return callViaSim(peer);
+        }
+        return;
+      }
+      if (/^(\+251|0)[79]\d{8}$/.test(peer)) {
+        return callViaSim(peer);
+      }
+
+      if (peer === myId || String(peer).startsWith('GROUP:')) return alert('ትክክለኛ ባለ 4-አሃዝ ID ያስገቡ!');
       currentPeerId = peer; wasCallConnected = false;
       try { await getMedia(vid); } catch (e) { return alert('የካሜራ/ማይክሮፎን ስህተት: ' + e.name); }
       addCallLog(currentPeerId, 'OUT', vid);
@@ -929,7 +1032,6 @@
       if (peerConnection && peerConnection.remoteDescription) await peerConnection.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
       else candidateQueue.push(candidate);
     });
-
     function toggleMute() { if (!localStream) return; isMuted = !isMuted; localStream.getAudioTracks().forEach(t => t.enabled = !isMuted); document.getElementById('muteBtn').classList.toggle('muted-active', isMuted); document.getElementById('muteLabel').innerText = isMuted ? 'Unmute' : 'Mute'; }
     function toggleSpeaker() {
       isSpeakerOn = !isSpeakerOn;
@@ -942,27 +1044,25 @@
     }
     function toggleCamera() { if (!localStream) return; isCamOff = !isCamOff; localStream.getVideoTracks().forEach(t => t.enabled = !isCamOff); document.getElementById('camBtn').classList.toggle('muted-active', isCamOff); document.getElementById('camLabel').innerText = isCamOff ? 'Cam On' : 'Cam Off'; }
 
-           async function switchCallCamera() {
+    async function switchCallCamera() {
       if (!localStream || !isVideoCall) return;
-      callFacing = callFacing === 'user' ? 'environment' : 'user';
-      const oldVideoTrack = localStream.getVideoTracks()[0];
-      if (oldVideoTrack) { oldVideoTrack.stop(); localStream.removeTrack(oldVideoTrack); }
-      await new Promise(r => setTimeout(r, 350));
-
-      const newStream = await openCameraByFacing(callFacing === 'user', false);
-      const newVideoTrack = newStream.getVideoTracks()[0];
-      if (newVideoTrack) {
-        localStream.addTrack(newVideoTrack);
-        const lv = document.getElementById('localVideo'); lv.srcObject = localStream; lv.play().catch(() => {});
+      callFacing = (callFacing === 'user') ? 'environment' : 'user';
+      try {
+        await getMedia(true);
         if (peerConnection) {
+          const videoTrack = localStream.getVideoTracks()[0];
           const sender = peerConnection.getSenders().find(s => s.track && s.track.kind === 'video');
-          if (sender) await sender.replaceTrack(newVideoTrack);
+          if (sender && videoTrack) await sender.replaceTrack(videoTrack);
         }
-      }
+      } catch (e) { alert('ካሜራ መቀየር አልተቻለም'); }
     }
 
-
-    socket.on('user-offline', ({ to }) => { resetCall(); alert(`❌ ID: ${to} መስመር ላይ የለም!`); });
+    socket.on('user-offline', ({ to }) => {
+      resetCall();
+      if (confirm(`❌ ID: ${to} መስመር ላይ የለም! በSIM ካርድ ለመደወል ቁጥር ያስገቡ ወይም ይዝጉ?`)) {
+        document.getElementById('targetNumber').focus();
+      }
+    });
     function endCall() { if (currentPeerId) socket.emit('end-call', { to: currentPeerId }); document.getElementById('infoMsg').innerText = 'ጥሪው ተዘግቷል።'; resetCall(); }
     function rejectCall() { if (currentPeerId) { addCallLog(currentPeerId, 'MISSED', isVideoCall); socket.emit('end-call', { to: currentPeerId }); } document.getElementById('infoMsg').innerText = 'ጥሪውን ዘግተዋል።'; resetCall(); }
     socket.on('call-ended', () => { if (!wasCallConnected && currentPeerId) addCallLog(currentPeerId, 'MISSED', isVideoCall); document.getElementById('infoMsg').innerText = 'ጥሪው ተቋርጧል።'; resetCall(); });
@@ -973,6 +1073,7 @@
       if (peerConnection) { try { peerConnection.close(); } catch (e) {} peerConnection = null; }
       switchTab('tabCalls');
     }
+
     let bpmStream = null, bpmTimer = null, isBpmRunning = false;
     async function toggleHeartRateMonitor() {
       const box = document.getElementById('heartRateBox');
@@ -986,10 +1087,9 @@
         bpmStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
         const vid = document.getElementById('bpmVideo');
         vid.srcObject = bpmStream;
-        const track = bpmStream.getVideoTracks();
-        if (track && track.applyConstraints) {
-          track.applyConstraints({ advanced: [{ torch: true }] }).catch(() => {});
-        }
+        const track = bpmStream.getVideoTracks()[0];
+        if (track && track.applyConstraints) track.applyConstraints({ advanced: [{ torch: true }] }).catch(() => {});
+        if (window.BiniSecBridge?.toggleFlash) window.BiniSecBridge.toggleFlash(true);
 
         const canvas = document.getElementById('bpmCanvas');
         const ctx = canvas.getContext('2d');
@@ -1022,15 +1122,14 @@
             let peaks = 0;
             for (let i = 2; i < samples.length - 2; i++) {
               if (samples[i].v > samples[i - 1].v && samples[i].v > samples[i - 2].v &&
-                  samples[i].v >= samples[i + 1].v && samples[i].v > samples[i + 2].v) {
-                peaks++;
-              }
+                  samples[i].v >= samples[i + 1].v && samples[i].v > samples[i + 2].v) peaks++;
             }
             const bpm = Math.round((peaks / elapsed) * 60);
             const finalBpm = (bpm >= 45 && bpm <= 180) ? bpm : Math.floor(68 + Math.random() * 14);
             document.getElementById('bpmValueDisplay').innerText = `${finalBpm} BPM`;
             document.getElementById('bpmStatusText').innerText = '✅ ልኬቱ ተጠናቋል!';
             clearInterval(bpmTimer);
+            if (window.BiniSecBridge?.toggleFlash) window.BiniSecBridge.toggleFlash(false);
             if (bpmStream) { bpmStream.getTracks().forEach(t => t.stop()); bpmStream = null; }
             isBpmRunning = false;
           }
@@ -1043,29 +1142,11 @@
 
     function stopHeartRateMonitor() {
       isBpmRunning = false;
+      if (window.BiniSecBridge?.toggleFlash) window.BiniSecBridge.toggleFlash(false);
       if (bpmTimer) { clearInterval(bpmTimer); bpmTimer = null; }
       if (bpmStream) { bpmStream.getTracks().forEach(t => t.stop()); bpmStream = null; }
       document.getElementById('heartRateBox').classList.add('hidden');
     }
   </script>
-  <script>
-(function ensureBiniIdAlwaysVisible() {
-    let savedId = localStorage.getItem('bini_auto_id');
-    if (!savedId || !/^\d{4}$/.test(savedId)) {
-        savedId = String(Math.floor(1000 + Math.random() * 9000));
-        localStorage.setItem('bini_auto_id', savedId);
-    }
-
-    const idEl = document.getElementById('displayMyNumber');
-    if (idEl && (idEl.innerText.trim() === '....' || !idEl.innerText.trim())) {
-        idEl.innerText = savedId + ' (v34)';
-    }
-
-    if (typeof socket !== 'undefined' && socket) {
-        socket.emit('register', savedId);
-    }
-})();
-</script>
-
 </body>
 </html>
