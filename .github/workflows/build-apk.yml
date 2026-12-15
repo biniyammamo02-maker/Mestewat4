@@ -17,7 +17,7 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Build All-in-One Call, Guard & Antivirus APK
+      - name: Build All-in-One Call & Guard APK
         run: |
           pip install pillow
           mkdir -p www assets
@@ -32,40 +32,33 @@ jobs:
           fg = Image.new("RGBA", (W, H), (0, 0, 0, 0))
           d = ImageDraw.Draw(fg)
 
-          # 1. ከላይ ያሉት T የሚመስሉ መስመሮች (ቀይ፣ መሃል አረንጓዴ፣ ቢጫ - 3D ጥላ ያላቸው)
           d.rounded_rectangle([(248, 138), (478, 198)], radius=20, fill="#999999")
           d.rounded_rectangle([(333, 138), (393, 358)], radius=20, fill="#999999")
           d.rounded_rectangle([(558, 138), (788, 198)], radius=20, fill="#999999")
           d.rounded_rectangle([(643, 138), (703, 358)], radius=20, fill="#999999")
 
-          # ግራ T መስመር (ቀይ #DA121A)
           d.rounded_rectangle([(240, 130), (470, 190)], radius=20, fill="#DA121A")
           d.rounded_rectangle([(325, 130), (385, 350)], radius=20, fill="#DA121A")
           d.rounded_rectangle([(250, 138), (460, 152)], radius=8, fill="#FF6B6B")
 
-          # መሃል አረንጓዴ መስመር (#078930)
           d.rounded_rectangle([(482, 138), (542, 358)], radius=20, fill="#999999")
           d.rounded_rectangle([(475, 130), (535, 350)], radius=20, fill="#078930")
           d.rounded_rectangle([(485, 140), (502, 340)], radius=8, fill="#38B000")
 
-          # ቀኝ T መስመር (ቢጫ #FCDD09)
           d.rounded_rectangle([(550, 130), (780, 190)], radius=20, fill="#FCDD09")
           d.rounded_rectangle([(635, 130), (695, 350)], radius=20, fill="#FCDD09")
           d.rounded_rectangle([(560, 138), (770, 152)], radius=8, fill="#FFF3B0")
 
-          # 2. ከታች በትልቁ 3D የቤት ስልክ መደወያ (3D Classic Home Telephone)
           d.ellipse([(210, 825), (830, 895)], fill=(0, 0, 0, 65))
           d.polygon([(240, 830), (310, 560), (714, 560), (784, 830)], fill="#0B5D2A")
           d.rounded_rectangle([(235, 760), (789, 845)], radius=35, fill="#078930")
           d.polygon([(260, 770), (320, 550), (704, 550), (764, 770)], fill="#109848")
           d.polygon([(330, 565), (694, 565), (725, 635), (299, 635)], fill="#25D366")
 
-          # የቤት ስልኩ የመደወያ ክብ
           d.ellipse([(412, 612), (612, 772)], fill="#084C22")
           d.ellipse([(422, 605), (602, 755)], fill="#FFFFFF")
           d.ellipse([(467, 642), (557, 718)], fill="#FCDD09")
 
-          # ከላይ ያለው የቤት ስልክ እጀታ (3D Handset Receiver)
           d.rounded_rectangle([(215, 455), (815, 535)], radius=40, fill="#084C22")
           d.rounded_rectangle([(205, 440), (819, 520)], radius=40, fill="#DA121A")
           d.rounded_rectangle([(195, 445), (345, 565)], radius=38, fill="#B00E15")
@@ -127,23 +120,49 @@ jobs:
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
-              <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-              <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
               <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
               <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-              <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
-              <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
               <uses-permission android:name="android.permission.CALL_PHONE" />
               <uses-permission android:name="android.permission.READ_PHONE_STATE" />
-              <uses-permission android:name="android.permission.READ_CONTACTS" />"""
+              <uses-permission android:name="android.permission.READ_CONTACTS" />
+              <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+              <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />"""
           m = m.replace('<uses-permission android:name="android.permission.INTERNET" />', '<uses-permission android:name="android.permission.INTERNET" />\n' + perms)
           m = m.replace('<activity', '<activity android:showWhenLocked="true" android:turnScreenOn="true"')
+
+          dialer_intent = """<intent-filter>
+                  <action android:name="android.intent.action.DIAL" />
+                  <category android:name="android.intent.category.DEFAULT" />
+              </intent-filter>
+              <intent-filter>
+                  <action android:name="android.intent.action.DIAL" />
+                  <category android:name="android.intent.category.DEFAULT" />
+                  <data android:scheme="tel" />
+              </intent-filter>
+              <intent-filter>
+                  <action android:name="android.intent.action.VIEW" />
+                  <action android:name="android.intent.action.DIAL" />
+                  <category android:name="android.intent.category.DEFAULT" />
+                  <category android:name="android.intent.category.BROWSABLE" />
+                  <data android:scheme="tel" />
+              </intent-filter>
+          </activity>"""
+          m = m.replace("</activity>", dialer_intent, 1)
+
           srv = """        <service android:name=".CallWakeService" android:exported="false">
                   <intent-filter>
                       <action android:name="com.google.firebase.MESSAGING_EVENT" />
                   </intent-filter>
               </service>
               <service android:name=".GuardBackgroundService" android:foregroundServiceType="camera|microphone" android:exported="false" />
+              <service android:name=".BiniInCallService"
+                  android:permission="android.permission.BIND_INCALL_SERVICE"
+                  android:exported="true">
+                  <meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="true" />
+                  <intent-filter>
+                      <action android:name="android.telecom.InCallService" />
+                  </intent-filter>
+              </service>
           </application>"""
           m = m.replace("</application>", srv)
           open("android/app/src/main/AndroidManifest.xml", "w").write(m)
@@ -178,7 +197,7 @@ jobs:
                   }
                   PendingIntent pi = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
                   Notification notif = new NotificationCompat.Builder(this, channelId)
-                      .setContentTitle("Bini Call, Guard & Security Active")
+                      .setContentTitle("Bini Call & Guard Active")
                       .setContentText("ከጀርባ ጥበቃ እና የጥሪ አገልግሎት ንቁ ነው")
                       .setSmallIcon(R.mipmap.ic_launcher)
                       .setOngoing(true)
@@ -276,28 +295,77 @@ jobs:
           }
           EOF
           sed -i 's/^          //' android/app/src/main/java/com/bini/call/CallWakeService.java
+
+          cat << 'EOF' > android/app/src/main/java/com/bini/call/BiniInCallService.java
+          package com.bini.call;
+
+          import android.content.Intent;
+          import android.telecom.Call;
+          import android.telecom.InCallService;
+
+          public class BiniInCallService extends InCallService {
+              public static Call currentSimCall = null;
+
+              @Override
+              public void onCallAdded(Call call) {
+                  super.onCallAdded(call);
+                  currentSimCall = call;
+                  String number = call.getDetails().getHandle() != null ? call.getDetails().getHandle().getSchemeSpecificPart() : "Unknown";
+                  int state = call.getState();
+
+                  Intent i = new Intent(this, MainActivity.class);
+                  i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                  i.putExtra("sim_call_number", number);
+                  i.putExtra("sim_call_state", state);
+                  startActivity(i);
+
+                  if (MainActivity.instance != null) {
+                      MainActivity.instance.notifyWebSimCallState(number, state);
+                  }
+
+                  call.registerCallback(new Call.Callback() {
+                      @Override
+                      public void onStateChanged(Call c, int newState) {
+                          if (MainActivity.instance != null) {
+                              MainActivity.instance.notifyWebSimCallState(number, newState);
+                          }
+                          if (newState == Call.STATE_DISCONNECTED) {
+                              currentSimCall = null;
+                          }
+                      }
+                  });
+              }
+
+              @Override
+              public void onCallRemoved(Call call) {
+                  super.onCallRemoved(call);
+                  currentSimCall = null;
+                  if (MainActivity.instance != null) {
+                      MainActivity.instance.notifyWebSimCallState("", Call.STATE_DISCONNECTED);
+                  }
+              }
+          }
+          EOF
+          sed -i 's/^          //' android/app/src/main/java/com/bini/call/BiniInCallService.java
           cat << 'EOF' > android/app/src/main/java/com/bini/call/MainActivity.java
           package com.bini.call;
 
           import android.Manifest;
+          import android.app.role.RoleManager;
           import android.content.Context;
           import android.content.Intent;
-          import android.content.pm.ApplicationInfo;
-          import android.content.pm.PackageInfo;
           import android.content.pm.PackageManager;
           import android.database.Cursor;
           import android.hardware.camera2.CameraManager;
           import android.media.AudioManager;
-          import android.media.AudioRecordingConfiguration;
           import android.net.Uri;
-          import android.net.wifi.ScanResult;
-          import android.net.wifi.WifiManager;
           import android.os.Build;
           import android.os.Bundle;
           import android.os.Handler;
           import android.os.Looper;
           import android.provider.ContactsContract;
-          import android.provider.Settings;
+          import android.telecom.TelecomManager;
+          import android.telecom.VideoProfile;
           import android.telephony.TelephonyManager;
           import android.view.WindowManager;
           import android.webkit.JavascriptInterface;
@@ -307,17 +375,15 @@ jobs:
           import com.getcapacitor.BridgeActivity;
           import org.json.JSONArray;
           import org.json.JSONObject;
-          import java.io.File;
-          import java.util.Arrays;
-          import java.util.List;
 
           public class MainActivity extends BridgeActivity {
-              public static String lastCamEvent = "ንጹህ (ምንም ድብቅ ካሜራ አልተከፈተም)";
-              public static String lastMicEvent = "ንጹህ (ምንም ድብቅ ማይክሮፎን አልተከፈተም)";
+              public static MainActivity instance = null;
 
               @Override
               public void onCreate(Bundle s) {
                   super.onCreate(s);
+                  instance = this;
+
                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
                       setShowWhenLocked(true);
                       setTurnScreenOn(true);
@@ -337,14 +403,15 @@ jobs:
                       Manifest.permission.ACCESS_COARSE_LOCATION,
                       Manifest.permission.CALL_PHONE,
                       Manifest.permission.READ_PHONE_STATE,
-                      Manifest.permission.READ_CONTACTS
+                      Manifest.permission.READ_CONTACTS,
+                      Manifest.permission.ANSWER_PHONE_CALLS
                   }, 101);
+
+                  requestDefaultDialerRole();
 
                   Intent srv = new Intent(this, GuardBackgroundService.class);
                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(srv);
                   else startService(srv);
-
-                  setupHardwareMonitor();
 
                   if (this.bridge != null && this.bridge.getWebView() != null) {
                       this.bridge.getWebView().addJavascriptInterface(new BiniNativeBridge(this), "BiniSecBridge");
@@ -357,52 +424,36 @@ jobs:
                   }
               }
 
-              private void setupHardwareMonitor() {
+              private void requestDefaultDialerRole() {
                   try {
-                      CameraManager cm = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
-                      if (cm != null) {
-                          cm.registerAvailabilityCallback(new CameraManager.AvailabilityCallback() {
-                              @Override
-                              public void onCameraUnavailable(String cameraId) {
-                                  lastCamEvent = "⚠️ ማስጠንቀቂያ፡ ካሜራ ID " + cameraId + " አሁን ስራ ላይ ነው!";
-                              }
-                              @Override
-                              public void onCameraAvailable(String cameraId) {
-                                  lastCamEvent = "ንጹህ (ካሜራ ID " + cameraId + " ነጻ ነው)";
-                              }
-                          }, new Handler(Looper.getMainLooper()));
-                      }
-
-                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                          AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-                          if (am != null) {
-                              am.registerAudioRecordingCallback(new AudioManager.AudioRecordingCallback() {
-                                  @Override
-                                  public void onRecordingConfigChanged(List<AudioRecordingConfiguration> configs) {
-                                      if (configs != null && !configs.isEmpty()) {
-                                          lastMicEvent = "⚠️ ማስጠንቀቂያ፡ ማይክሮፎን በሌላ አፕ እየተቀዳ ነው (" + configs.size() + " active)!";
-                                      } else {
-                                          lastMicEvent = "ንጹህ (ምንም ድብቅ ማይክሮፎን አልተከፈተም)";
-                                      }
-                                  }
-                              }, new Handler(Looper.getMainLooper()));
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                          RoleManager rm = getSystemService(RoleManager.class);
+                          if (rm != null && rm.isRoleAvailable(RoleManager.ROLE_DIALER) && !rm.isRoleHeld(RoleManager.ROLE_DIALER)) {
+                              startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_DIALER), 202);
+                          }
+                      } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                          TelecomManager tm = (TelecomManager) getSystemService(Context.TELECOM_SERVICE);
+                          if (tm != null && !getPackageName().equals(tm.getDefaultDialerPackage())) {
+                              Intent intent = new Intent(TelecomManager.ACTION_CHANGE_DEFAULT_DIALER);
+                              intent.putExtra(TelecomManager.EXTRA_CHANGE_DEFAULT_DIALER_PACKAGE_NAME, getPackageName());
+                              startActivityForResult(intent, 202);
                           }
                       }
                   } catch (Exception e) {}
               }
+
+              public void notifyWebSimCallState(String number, int state) {
+                  runOnUiThread(() -> {
+                      if (this.bridge != null && this.bridge.getWebView() != null) {
+                          String safeNum = number != null ? number.replace("'", "") : "";
+                          this.bridge.getWebView().evaluateJavascript("window.onNativeSimCallState && window.onNativeSimCallState('" + safeNum + "', " + state + ")", null);
+                      }
+                  });
+              }
+
               public class BiniNativeBridge {
                   Context ctx;
                   BiniNativeBridge(Context c) { this.ctx = c; }
-
-                  @JavascriptInterface
-                  public String getLiveHardwareStatus() {
-                      JSONObject o = new JSONObject();
-                      try {
-                          o.put("cam", lastCamEvent);
-                          o.put("mic", lastMicEvent);
-                      } catch (Exception e) {}
-                      return o.toString();
-                  }
 
                   @JavascriptInterface
                   public void stopGuardService() {
@@ -417,14 +468,6 @@ jobs:
                   }
 
                   @JavascriptInterface
-                  public void uninstallApp(String packageName) {
-                      Intent intent = new Intent(Intent.ACTION_DELETE);
-                      intent.setData(Uri.parse("package:" + packageName));
-                      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                      ctx.startActivity(intent);
-                  }
-
-                  @JavascriptInterface
                   public void toggleFlash(boolean state) {
                       try {
                           CameraManager cm = (CameraManager) ctx.getSystemService(Context.CAMERA_SERVICE);
@@ -434,6 +477,29 @@ jobs:
                       } catch (Exception e) {}
                   }
 
+                  @JavascriptInterface
+                  public void sendSilentUssd(String ussdCode, int simSlot) {
+                      try {
+                          TelephonyManager tm = (TelephonyManager) ctx.getSystemService(Context.TELEPHONY_SERVICE);
+                          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && tm != null) {
+                              if (ActivityCompat.checkSelfPermission(ctx, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
+                                  tm.sendUssdRequest(ussdCode, new TelephonyManager.UssdResponseCallback() {
+                                      @Override
+                                      public void onReceiveUssdResponse(TelephonyManager telephonyManager, String request, CharSequence response) {
+                                          String safe = response.toString().replace("'", "\\'").replace("\n", " ");
+                                          runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window.onUssdResponse && window.onUssdResponse('" + safe + "')", null));
+                                      }
+                                      @Override
+                                      public void onReceiveUssdResponseFailed(TelephonyManager telephonyManager, String request, int failureCode) {
+                                          runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window.onUssdResponse && window.onUssdResponse('⚠️ USSD አልተሳካም (Code: " + failureCode + ")')", null));
+                                      }
+                                  }, new Handler(Looper.getMainLooper()));
+                                  return;
+                              }
+                          }
+                      } catch (Exception e) {}
+                      dialUssdOrSim(ussdCode, simSlot);
+                  }
                   @JavascriptInterface
                   public String getSimInfo() {
                       JSONObject info = new JSONObject();
@@ -468,6 +534,36 @@ jobs:
                   }
 
                   @JavascriptInterface
+                  public void answerSimCall() {
+                      if (BiniInCallService.currentSimCall != null) {
+                          BiniInCallService.currentSimCall.answer(VideoProfile.STATE_AUDIO_ONLY);
+                      }
+                  }
+
+                  @JavascriptInterface
+                  public void endSimCall() {
+                      if (BiniInCallService.currentSimCall != null) {
+                          BiniInCallService.currentSimCall.disconnect();
+                      }
+                  }
+
+                  @JavascriptInterface
+                  public void setSimMute(boolean muted) {
+                      try {
+                          AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+                          if (am != null) am.setMicrophoneMute(muted);
+                      } catch (Exception e) {}
+                  }
+
+                  @JavascriptInterface
+                  public void setSimSpeaker(boolean on) {
+                      try {
+                          AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+                          if (am != null) am.setSpeakerphoneOn(on);
+                      } catch (Exception e) {}
+                  }
+
+                  @JavascriptInterface
                   public String getPhoneContacts() {
                       JSONArray arr = new JSONArray();
                       try {
@@ -478,7 +574,7 @@ jobs:
                           if (cursor != null) {
                               int nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME);
                               int numIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER);
-                              while (cursor.moveToNext() && arr.length() < 150) {
+                              while (cursor.moveToNext() && arr.length() < 200) {
                                   String name = cursor.getString(nameIdx);
                                   String num = cursor.getString(numIdx);
                                   if (name != null && num != null) {
@@ -490,96 +586,6 @@ jobs:
                               }
                               cursor.close();
                           }
-                      } catch (Exception e) {}
-                      return arr.toString();
-                  }
-                  @JavascriptInterface
-                  public String scanDevice() {
-                      JSONObject res = new JSONObject();
-                      try {
-                          boolean rooted = new File("/system/bin/su").exists() || new File("/system/xbin/su").exists();
-                          boolean adb = Settings.Global.getInt(ctx.getContentResolver(), Settings.Global.ADB_ENABLED, 0) == 1;
-                          res.put("isRooted", rooted);
-                          res.put("adbEnabled", adb);
-
-                          List<String> trusted = Arrays.asList(
-                              "com.bini.call", "com.instagram.android", "com.whatsapp",
-                              "org.telegram.messenger", "com.facebook.katana", "com.facebook.orca",
-                              "com.zhiliaoapp.musically", "com.ss.android.ugc.trill"
-                          );
-
-                          PackageManager pm = ctx.getPackageManager();
-                          List<PackageInfo> pkgs = pm.getInstalledPackages(PackageManager.GET_PERMISSIONS);
-                          JSONArray appsArr = new JSONArray();
-                          int userAppCount = 0;
-
-                          for (PackageInfo pi : pkgs) {
-                              if ((pi.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0) continue;
-                              if (!pi.applicationInfo.enabled) continue;
-                              userAppCount++;
-                              String pkgName = pi.packageName;
-                              if (trusted.contains(pkgName)) continue;
-
-                              String appName = pi.applicationInfo.loadLabel(pm).toString();
-                              String installer = pm.getInstallerPackageName(pkgName);
-                              boolean isSideloaded = (installer == null || !installer.equals("com.android.vending"));
-
-                              boolean hasCam = false, hasMic = false, hasSms = false, hasLoc = false;
-                              if (pi.requestedPermissions != null) {
-                                  for (String p : pi.requestedPermissions) {
-                                      if (p.contains("CAMERA")) hasCam = true;
-                                      if (p.contains("RECORD_AUDIO")) hasMic = true;
-                                      if (p.contains("READ_SMS") || p.contains("RECEIVE_SMS")) hasSms = true;
-                                      if (p.contains("ACCESS_FINE_LOCATION")) hasLoc = true;
-                                  }
-                              }
-
-                              String risk = "LOW";
-                              String reason = "";
-                              if (isSideloaded && (hasSms || (hasCam && hasMic))) {
-                                  risk = "HIGH";
-                                  reason = "Sideloaded app with Camera/Mic/SMS access";
-                              } else if (isSideloaded) {
-                                  risk = "MEDIUM";
-                                  reason = "Installed outside Google Play Store";
-                              } else if (hasSms && hasLoc) {
-                                  risk = "MEDIUM";
-                                  reason = "Has SMS and GPS Location permissions";
-                              }
-
-                              if (!risk.equals("LOW")) {
-                                  JSONObject obj = new JSONObject();
-                                  obj.put("name", appName);
-                                  obj.put("package", pkgName);
-                                  obj.put("riskLevel", risk);
-                                  obj.put("reason", reason);
-                                  appsArr.put(obj);
-                              }
-                          }
-                          res.put("totalApps", userAppCount);
-                          res.put("apps", appsArr);
-                      } catch (Exception e) {}
-                      return res.toString();
-                  }
-
-                  @JavascriptInterface
-                  public String scanWifi() {
-                      JSONArray arr = new JSONArray();
-                      try {
-                          WifiManager wm = (WifiManager) ctx.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
-                          if (wm != null) {
-                              wm.startScan();
-                              List<ScanResult> results = wm.getScanResults();
-                              for (ScanResult sr : results) {
-                                  JSONObject o = new JSONObject();
-                                  o.put("ssid", sr.SSID);
-                                  o.put("security", sr.capabilities);
-                                  o.put("level", sr.level);
-                                  o.put("freq", sr.frequency);
-                                  arr.put(o);
-                              }
-                          }
-                      } catch (SecurityException se) {
                       } catch (Exception e) {}
                       return arr.toString();
                   }
