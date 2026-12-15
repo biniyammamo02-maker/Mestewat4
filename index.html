@@ -1203,17 +1203,11 @@
       const ussd = isSafari ? '*706*' + localNum + '#' : '*807*' + localNum + '#';
       if (window.BiniSecBridge?.dialUssdOrSim) {
         window.BiniSecBridge.dialUssdOrSim(ussd, isSafari ? 1 : 0);
-      } else {
+           } else {
         window.location.href = 'tel:' + encodeURIComponent(ussd);
       }
     }
   </script>
 </body>
-  <body>
-  <script>
-    window.onerror = function(msg, url, line) {
-      alert('⚠️ ስህተት (Line ' + line + '): ' + msg);
-    };
-  </script>
-
 </html>
+
