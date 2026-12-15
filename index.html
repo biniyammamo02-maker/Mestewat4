@@ -1148,5 +1148,43 @@
       document.getElementById('heartRateBox').classList.add('hidden');
     }
   </script>
+   <script>
+    // 1. ስህተቱ ያለበትን መስመር ለማሳየት
+    window.onerror = function(msg, url, line) {
+      document.getElementById('infoMsg').innerText = '⚠️ JS Error (Line ' + line + '): ' + msg;
+    };
+
+    // 2. ባለ 4-አሃዝ ID ወዲያውኑ እንዲወጣ
+    (function() {
+      let id = localStorage.getItem('bini_auto_id');
+      if (!id || !/^\d{4}$/.test(id)) {
+        id = String(Math.floor(1000 + Math.random() * 9000));
+        localStorage.setItem('bini_auto_id', id);
+      }
+      const el = document.getElementById('displayMyNumber');
+      if (el && el.innerText.includes('....')) el.innerText = id;
+    })();
+
+    // 3. ከታች ያሉት Navigation ቁልፎች (Chats, Calls, Contacts, Guard, Security) እንዲከፍቱ
+    if (typeof window.switchTab !== 'function') {
+      window.switchTab = function(tabId) {
+        ['tabChats', 'tabCalls', 'tabContacts', 'tabGuard', 'tabSecurity', 'chatRoomSection', 'incomingSection', 'activeCallSection'].forEach(function(id) {
+          var s = document.getElementById(id);
+          if (s) s.classList.add('hidden');
+        });
+        var target = document.getElementById(tabId);
+        if (target) target.classList.remove('hidden');
+
+        ['navChats', 'navCalls', 'navContacts', 'navGuard', 'navSecurity'].forEach(function(n) {
+          var nav = document.getElementById(n);
+          if (nav) nav.classList.remove('nav-active');
+        });
+        var map = { tabChats: 'navChats', tabCalls: 'navCalls', tabContacts: 'navContacts', tabGuard: 'navGuard', tabSecurity: 'navSecurity' };
+        if (map[tabId] && document.getElementById(map[tabId])) {
+          document.getElementById(map[tabId]).classList.add('nav-active');
+        }
+      };
+    }
+  </script>
 </body>
 </html>
