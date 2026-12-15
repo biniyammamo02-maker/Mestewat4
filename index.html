@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Bini Call, Guard & Security v35</title>
+  <title>Bini Call & Guard v36</title>
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#25D366">
   <style>
@@ -18,14 +18,10 @@
     .btn-red { background: #e53935; color: white; }
     .btn-small { background: #30363d; color: #ffeb3b; border: none; padding: 6px 10px; border-radius: 6px; font-size: 12px; cursor: pointer; }
     .card { background: #21262d; border: 1px solid #30363d; padding: 11px; border-radius: 12px; margin: 7px 0; display: flex; justify-content: space-between; align-items: center; text-align: left; }
-    .sec-card { background: #21262d; border: 1px solid #30363d; padding: 12px; border-radius: 12px; margin: 8px 0; text-align: left; }
-    .badge-safe { background: #1b4332; color: #52b788; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: bold; }
-    .badge-warn { background: #4a3500; color: #ffb703; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: bold; }
-    .badge-danger { background: #590d22; color: #ff4d6d; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: bold; }
     .icon-btn { border: none; border-radius: 8px; padding: 7px 9px; font-size: 14px; cursor: pointer; margin-left: 3px; color: white; }
     .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; max-width: 420px; margin: auto; background: #161b22; border-top: 1px solid #30363d; display: flex; justify-content: space-around; padding: 8px 0; z-index: 100; }
-    .nav-item { background: none; border: none; color: #8b949e; font-size: 10px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; flex: 1; }
-    .nav-item span.ico { font-size: 18px; }
+    .nav-item { background: none; border: none; color: #8b949e; font-size: 11px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; flex: 1; }
+    .nav-item span.ico { font-size: 19px; }
     .nav-active { color: #25D366; font-weight: bold; }
     .call-actions { display: flex; justify-content: space-around; margin-top: 25px; padding: 10px; }
     .circle-btn { width: 56px; height: 56px; border-radius: 50%; border: none; font-size: 21px; color: white; cursor: pointer; display: flex; align-items: center; justify-content: center; }
@@ -44,8 +40,6 @@
     .msg-me { background: #25D366; color: #000; padding: 8px 12px; border-radius: 12px 12px 0 12px; margin: 5px 0 5px auto; max-width: 78%; word-wrap: break-word; }
     .msg-them { background: #21262d; color: white; padding: 8px 12px; border-radius: 12px 12px 12px 0; margin: 5px auto 5px 0; max-width: 78%; word-wrap: break-word; }
     .chat-img { max-width: 100%; border-radius: 8px; margin-top: 4px; }
-    .ir-filter { filter: contrast(250%) brightness(130%) hue-rotate(180deg) invert(100%); }
-    .mini-tool { background: rgba(0,0,0,0.2); border: none; border-radius: 5px; padding: 2px 6px; font-size: 11px; cursor: pointer; margin-left: 4px; color: inherit; }
     @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.1); } 100% { transform: scale(1); } }
   </style>
 </head>
@@ -104,7 +98,6 @@
         <div id="callLogsList"></div>
       </div>
     </div>
-
     <div id="tabContacts" class="hidden">
       <h3 style="margin:5px 0 10px 0; color:#25D366;">👥 እውቂያዎች (Contacts)</h3>
       <div style="background:#21262d; padding:10px; border-radius:12px; margin-bottom:12px;">
@@ -115,6 +108,7 @@
       </div>
       <div id="savedContactsList"></div>
     </div>
+
     <div id="tabGuard" class="hidden">
       <h3 style="margin:5px 0 10px 0; color:#25D366;">🛡️ የቤተሰብ ደህንነት (Guard)</h3>
       <div id="guardSetupBox">
@@ -144,6 +138,7 @@
         </div>
       </div>
     </div>
+
     <div id="chatRoomSection" class="hidden">
       <div style="display: flex; justify-content: space-between; align-items: center; background: #21262d; padding: 8px 10px; border-radius: 10px;">
         <button class="btn-small" onclick="switchTab('tabChats')">⬅️</button>
@@ -199,81 +194,16 @@
     <button id="navCalls" class="nav-item nav-active" onclick="switchTab('tabCalls')"><span class="ico">📞</span><span>Calls</span></button>
     <button id="navContacts" class="nav-item" onclick="switchTab('tabContacts')"><span class="ico">👥</span><span>Contacts</span></button>
     <button id="navGuard" class="nav-item" onclick="switchTab('tabGuard')"><span class="ico">🛡️</span><span>Guard</span></button>
-    <button id="navSecurity" class="nav-item" onclick="switchTab('tabSecurity')"><span class="ico">🔐</span><span>Security</span></button>
   </div>
   <script src="/socket.io/socket.io.js"></script>
   <script>
-    const socket = io('https://mestewat4.onrender.com', { transports: ['websocket', 'polling'] });
-    let localStream, peerConnection, myId = localStorage.getItem('bini_auto_id') || '', currentPeerId = '', isGroupChat = false;
+    const socket = io('https://onrender.com', { transports: ['websocket', 'polling'] });
+    let localStream, peerConnection, myId = localStorage.getItem('bini_auto_id') || '', currentPeerId = '';
     let timerInterval, seconds = 0, isMuted = false, isCamOff = false, isVideoCall = false, isSpeakerOn = true, candidateQueue = [];
     let onlineSet = new Set(), contacts = JSON.parse(localStorage.getItem('bini_contacts') || '[]'), chatHistory = JSON.parse(localStorage.getItem('bini_chats') || '{}');
     let savedGroups = JSON.parse(localStorage.getItem('bini_groups') || '[]'), callLogs = JSON.parse(localStorage.getItem('bini_call_logs') || '[]');
     let isChildGuard = localStorage.getItem('bini_child_guard') === '1', guardFacing = 'environment', guardFlash = false, guardViewerId = '';
-    let mediaRecorder = null, audioChunks = [], isRecordingVoice = false, irStream = null, isHiddenCamOn = false;
-
-    (function checkInitialPin() {
-      const savedPin = localStorage.getItem('bini_app_pin');
-      if (savedPin && /^\d{4}$/.test(savedPin)) {
-        document.getElementById('pinLockOverlay').classList.remove('hidden');
-        document.getElementById('mainAppBox').classList.add('hidden');
-        document.getElementById('bottomNav').classList.add('hidden');
-      }
-    })();
-
-    function checkAppPin() {
-      const entered = document.getElementById('unlockPinInput').value.trim();
-      if (entered === localStorage.getItem('bini_app_pin')) {
-        document.getElementById('pinLockOverlay').classList.add('hidden');
-        document.getElementById('mainAppBox').classList.remove('hidden');
-        document.getElementById('bottomNav').classList.remove('hidden');
-        document.getElementById('unlockPinInput').value = '';
-      } else {
-        alert('❌ የተሳሳተ PIN ቁጥር!');
-      }
-    }
-
-    function setupPinLock() {
-      const cur = localStorage.getItem('bini_app_pin');
-      if (cur) {
-        if (confirm('የአፕ መቆለፊያ (PIN Lock) ማጥፋት ይፈልጋሉ?')) {
-          localStorage.removeItem('bini_app_pin');
-          alert('🔓 PIN Lock ጠፍቷል።');
-        }
-      } else {
-        const p = prompt('አዲስ ባለ 4-አሃዝ PIN ቁጥር ያስገቡ (ምሳሌ: 1234):');
-        if (p && /^\d{4}$/.test(p.trim())) {
-          localStorage.setItem('bini_app_pin', p.trim());
-          alert('🔒 አፑ በPIN ተቆልፏል!');
-        } else if (p !== null) {
-          alert('እባክዎ 4 ቁጥሮችን ብቻ ያስገቡ!');
-        }
-      }
-    }
-
-    function addCallLog(peerId, type, isVideo) {
-      const now = new Date();
-      const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-      callLogs.unshift({ peerId, type, isVideo: !!isVideo, time: timeStr });
-      if (callLogs.length > 25) callLogs.pop();
-      localStorage.setItem('bini_call_logs', JSON.stringify(callLogs));
-      renderCallLogs();
-    }
-    function clearCallLogs() { callLogs = []; localStorage.removeItem('bini_call_logs'); renderCallLogs(); }
-    function renderCallLogs() {
-      const box = document.getElementById('callLogsList');
-      if (!box) return;
-      box.innerHTML = callLogs.length ? '' : '<p style="color:#8b949e; font-size:12px;">ገና የተመዘገበ ጥሪ የለም</p>';
-      callLogs.forEach(l => {
-        const icon = l.type === 'OUT' ? '↗️' : l.type === 'IN' ? '↙️' : '❌';
-        const label = l.type === 'OUT' ? 'የወጣ ጥሪ' : l.type === 'IN' ? 'የገባ ጥሪ' : 'ያመለጠ (Missed)';
-        const div = document.createElement('div'); div.className = 'card';
-        div.innerHTML = `<div><strong>${icon} ${getContactName(l.peerId)}</strong><br><small style="color:#8b949e;">${label} (${l.isVideo ? '📹' : '📞'}) • ${l.time}</small></div>
-          <button class="icon-btn" style="background:#25D366;" onclick="currentPeerId='${l.peerId}'; startCall(${l.isVideo})">📞</button>`;
-        box.appendChild(div);
-      });
-    }
-    function copyMyId() { if (myId) { navigator.clipboard?.writeText(myId); alert(`የእርስዎ ID: ${myId}`); } }
-
+    let mediaRecorder = null, audioChunks = [], isRecordingVoice = false;
     function formatEthPhone(raw) {
       let c = String(raw || '').trim().replace(/[\s\-()]/g, '');
       if (c.startsWith('09') && c.length === 10) return '+251' + c.slice(1);
@@ -283,335 +213,136 @@
       return c;
     }
 
-    function detectOperatorFromNumber(num) {
-      const f = formatEthPhone(num);
-      if (f.startsWith('+2517')) return 'SAFARI';
-      if (f.startsWith('+2519')) return 'ETHIO';
-      if (window.BiniSecBridge?.getSimInfo) {
-        try {
-          const info = JSON.parse(window.BiniSecBridge.getSimInfo());
-          if (info.mccMnc === '63602' || /safari/i.test(info.operator)) return 'SAFARI';
-        } catch (e) {}
-      }
-      return 'ETHIO';
-    }
-
     function callViaSim(p) {
-      const formatted = formatEthPhone(p);
-      if (!formatted) return alert('ስልክ ቁጥር ያስገቡ!');
-      const isSafari = formatted.startsWith('+2517');
-      const simSlot = isSafari ? 1 : 0;
-      if (window.BiniSecBridge?.dialUssdOrSim) {
-        window.BiniSecBridge.dialUssdOrSim(formatted, simSlot);
-      } else {
-        window.location.href = `tel:${formatted}`;
-      }
+      const f = formatEthPhone(p);
+      if (!f) return alert('ስልክ ቁጥር ያስገቡ!');
+      const isSafari = f.startsWith('+2517');
+      if (window.BiniSecBridge?.dialUssdOrSim) window.BiniSecBridge.dialUssdOrSim(f, isSafari ? 1 : 0);
+      else window.location.href = 'tel:' + f;
     }
 
     function runTelecomUssd(type) {
       const target = document.getElementById('targetNumber').value.trim();
-      const op = detectOperatorFromNumber(target);
-      let code = '';
-      if (type === 'balance') code = (op === 'SAFARI') ? '*704#' : '*804#';
-      if (type === 'package') code = (op === 'SAFARI') ? '*777#' : '*999#';
-      if (window.BiniSecBridge?.dialUssdOrSim) {
-        window.BiniSecBridge.dialUssdOrSim(code, op === 'SAFARI' ? 1 : 0);
-      } else {
-        window.location.href = `tel:${encodeURIComponent(code)}`;
-      }
+      const isSafari = formatEthPhone(target).startsWith('+2517');
+      const code = (type === 'balance') ? (isSafari ? '*704#' : '*804#') : (isSafari ? '*777#' : '*999#');
+      if (window.BiniSecBridge?.dialUssdOrSim) window.BiniSecBridge.dialUssdOrSim(code, isSafari ? 1 : 0);
+      else window.location.href = 'tel:' + encodeURIComponent(code);
     }
 
     function sendCallMeBack() {
-      const raw = document.getElementById('targetNumber').value.trim().replace(/\s+/g, '');
-      const f = formatEthPhone(raw);
+      const f = formatEthPhone(document.getElementById('targetNumber').value);
       if (!/^\+251[79]\d{8}$/.test(f)) return alert('ትክክለኛ የ09... ወይም የ07... ስልክ ቁጥር ያስገቡ!');
       const localNum = '0' + f.slice(4);
       const isSafari = f.startsWith('+2517');
-      const ussd = isSafari ? `*706*${localNum}#` : `*807*${localNum}#`;
-      if (window.BiniSecBridge?.dialUssdOrSim) {
-        window.BiniSecBridge.dialUssdOrSim(ussd, isSafari ? 1 : 0);
-      } else {
-        window.location.href = `tel:${encodeURIComponent(ussd)}`;
-      }
+      const ussd = isSafari ? '*706*' + localNum + '#' : '*807*' + localNum + '#';
+      if (window.BiniSecBridge?.dialUssdOrSim) window.BiniSecBridge.dialUssdOrSim(ussd, isSafari ? 1 : 0);
+      else window.location.href = 'tel:' + encodeURIComponent(ussd);
     }
+
+    function getContactName(id) {
+      if (String(id).startsWith('GROUP:')) return '👥 ቡድን: ' + String(id).replace('GROUP:', '');
+      const c = contacts.find(i => i.phone === id);
+      return c ? c.name + ' (' + id + ')' : 'ID: ' + id;
+    }
+
+    function switchTab(tabId) {
+      ['tabChats', 'tabCalls', 'tabContacts', 'tabGuard', 'chatRoomSection', 'incomingSection', 'activeCallSection'].forEach(s => document.getElementById(s)?.classList.add('hidden'));
+      document.getElementById(tabId)?.classList.remove('hidden');
+      const show = ['tabChats', 'tabCalls', 'tabContacts', 'tabGuard'].includes(tabId);
+      document.getElementById('topBar').classList.toggle('hidden', !show);
+      document.getElementById('bottomNav').classList.toggle('hidden', !show);
+      ['navChats', 'navCalls', 'navContacts', 'navGuard'].forEach(n => document.getElementById(n)?.classList.remove('nav-active'));
+      if (tabId === 'tabChats') { document.getElementById('navChats')?.classList.add('nav-active'); renderChatThreads(); }
+      if (tabId === 'tabCalls') { document.getElementById('navCalls')?.classList.add('nav-active'); renderCallLogs(); }
+      if (tabId === 'tabContacts') { document.getElementById('navContacts')?.classList.add('nav-active'); renderContacts(); }
+      if (tabId === 'tabGuard') document.getElementById('navGuard')?.classList.add('nav-active');
+    }
+
+    function saveContact() {
+      const name = document.getElementById('contactNameInput').value.trim();
+      const phone = formatEthPhone(document.getElementById('contactPhoneInput').value);
+      if (!name || !phone) return alert('ስም እና ID ወይም ስልክ ቁጥር ያስገቡ!');
+      contacts = contacts.filter(c => c.phone !== phone);
+      contacts.push({ name, phone });
+      localStorage.setItem('bini_contacts', JSON.stringify(contacts));
+      document.getElementById('contactNameInput').value = '';
+      document.getElementById('contactPhoneInput').value = '';
+      renderContacts();
+    }
+    function deleteContact(p) { contacts = contacts.filter(c => c.phone !== p); localStorage.setItem('bini_contacts', JSON.stringify(contacts)); renderContacts(); }
+    function renderContacts() {
+      const list = document.getElementById('savedContactsList'); if (!list) return;
+      list.innerHTML = contacts.length ? '' : '<p style="color:#8b949e; font-size:13px;">ገና የተመዘገበ Contact የለም</p>';
+      contacts.forEach(c => {
+        const div = document.createElement('div'); div.className = 'card';
+        const isPhone = /^\+251/.test(c.phone);
+        div.innerHTML = '<div><strong>' + (onlineSet.has(c.phone) ? '🟢' : '⚪') + ' ' + c.name + '</strong><br><small style="color:#8b949e;">' + c.phone + '</small></div>' +
+          '<div>' + (isPhone
+            ? '<button class="icon-btn" style="background:#ff9800; color:#000;" onclick="callViaSim(\'' + c.phone + '\')">📱</button>'
+            : '<button class="icon-btn" style="background:#0088cc;" onclick="openChat(\'' + c.phone + '\')">💬</button><button class="icon-btn" style="background:#25D366;" onclick="currentPeerId=\'' + c.phone + '\'; startCall(false)">📞</button><button class="icon-btn" style="background:#8957e5;" onclick="currentPeerId=\'' + c.phone + '\'; startCall(true)">📹</button>') +
+          '<button class="icon-btn" style="background:#30363d;" onclick="deleteContact(\'' + c.phone + '\')">🗑️</button></div>';
+        list.appendChild(div);
+      });
+    }
+
     function syncPhoneContacts() {
-      if (!window.BiniSecBridge?.getPhoneContacts) {
-        return alert('ይህ አገልግሎት የሚሰራው APK ከተጫነ በኋላ ነው።');
-      }
+      if (!window.BiniSecBridge?.getPhoneContacts) return alert('ይህ አገልግሎት የሚሰራው APK ከተጫነ በኋላ ነው።');
       try {
         const list = JSON.parse(window.BiniSecBridge.getPhoneContacts());
         let added = 0;
         list.forEach(item => {
           const cleanPhone = formatEthPhone(item.phone);
-          if (cleanPhone && !contacts.some(c => c.phone === cleanPhone)) {
-            contacts.push({ name: item.name, phone: cleanPhone });
-            added++;
-          }
+          if (cleanPhone && !contacts.some(c => c.phone === cleanPhone)) { contacts.push({ name: item.name, phone: cleanPhone }); added++; }
         });
         localStorage.setItem('bini_contacts', JSON.stringify(contacts));
         renderContacts();
-        alert(`✅ ${added} አዳዲስ ስልክ ቁጥሮች ወደ +251 ፎርማት ተስተካክለው ገብተዋል!`);
-      } catch (e) {
-        alert('Contacts ማንበብ አልተቻለም — ፈቃድ (Permission) ይስጡ።');
-      }
-    }
-
-    function getContactName(id) {
-      if (String(id).startsWith('GROUP:')) return `👥 ቡድን: ${String(id).replace('GROUP:', '')}`;
-      const c = contacts.find(i => i.phone === id);
-      return c ? `${c.name} (${id})` : `ID: ${id}`;
-    }
-
-    async function initAutoUser() {
-      if (!myId || !/^\d{4}$/.test(myId)) {
-        try { myId = (await (await fetch('/get-new-id')).json()).id; } catch (e) { myId = String(Math.floor(1000 + Math.random() * 9000)); }
-        localStorage.setItem('bini_auto_id', myId);
-      }
-      document.getElementById('displayMyNumber').innerText = `${myId} (v35)`;
-      socket.emit('register', myId);
-      savedGroups.forEach(g => socket.emit('join-group', g));
-      renderCallLogs();
-      setupWakeup(myId);
-      if (isChildGuard) enableChildGuard();
-    }
-
-    async function setupWakeup(userId) {
-      if (window.Capacitor?.Plugins?.PushNotifications) {
-        try {
-          const Push = window.Capacitor.Plugins.PushNotifications;
-          let perm = await Push.checkPermissions();
-          if (perm.receive !== 'granted') perm = await Push.requestPermissions();
-          if (perm.receive === 'granted') {
-            await Push.register();
-            Push.addListener('registration', (t) => fetch('/register-fcm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId, token: t.value }) }));
-            Push.addListener('pushNotificationReceived', () => socket.emit('register', userId));
-            Push.addListener('pushNotificationActionPerformed', () => socket.emit('register', userId));
-          }
-        } catch (e) {}
-      }
-    }
-
-    initAutoUser();
-    socket.on('connect', () => {
-      if (myId) socket.emit('register', myId);
-      savedGroups.forEach(g => socket.emit('join-group', g));
-    });
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && myId) socket.emit('register', myId); });
-
-    function switchTab(tabId) {
-      ['tabChats', 'tabCalls', 'tabContacts', 'tabGuard', 'tabSecurity', 'chatRoomSection', 'incomingSection', 'activeCallSection'].forEach(s => document.getElementById(s)?.classList.add('hidden'));
-      document.getElementById(tabId)?.classList.remove('hidden');
-      const show = ['tabChats', 'tabCalls', 'tabContacts', 'tabGuard', 'tabSecurity'].includes(tabId);
-      document.getElementById('topBar').classList.toggle('hidden', !show);
-      document.getElementById('bottomNav').classList.toggle('hidden', !show);
-      ['navChats', 'navCalls', 'navContacts', 'navGuard', 'navSecurity'].forEach(n => document.getElementById(n)?.classList.remove('nav-active'));
-      if (tabId === 'tabChats') { document.getElementById('navChats')?.classList.add('nav-active'); renderChatThreads(); }
-      if (tabId === 'tabCalls') { document.getElementById('navCalls')?.classList.add('nav-active'); renderCallLogs(); }
-      if (tabId === 'tabContacts') { document.getElementById('navContacts')?.classList.add('nav-active'); renderContacts(); }
-      if (tabId === 'tabGuard') document.getElementById('navGuard')?.classList.add('nav-active');
-      if (tabId === 'tabSecurity') document.getElementById('navSecurity')?.classList.add('nav-active');
-    }
-
-    function checkHardwareSpyStatus() {
-      const box = document.getElementById('securityResultsList');
-      if (window.BiniSecBridge?.getLiveHardwareStatus) {
-        const st = JSON.parse(window.BiniSecBridge.getLiveHardwareStatus());
-        box.innerHTML = `<div class="sec-card"><strong>🛡️ የስልክዎ ካሜራና ማይክሮፎን ሁኔታ</strong><br><small>📷 ካሜራ: ${st.cam}</small><br><small>🎤 ማይክሮፎን: ${st.mic}</small></div>`;
-      } else {
-        box.innerHTML = '<div class="sec-card">⚠️ ይህ መቆጣጠሪያ የሚሰራው አዲሱን APK ከጫኑ በኋላ ነው።</div>';
-      }
-    }
-
-    async function toggleHiddenCamDetector() {
-      const box = document.getElementById('hiddenCamBox');
-      if (!isHiddenCamOn) {
-        box.classList.remove('hidden');
-        isHiddenCamOn = true;
-        try {
-          irStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-          document.getElementById('irDetectorVideo').srcObject = irStream;
-        } catch (e) {}
-        if ('Magnetometer' in window) {
-          try {
-            const sensor = new Magnetometer({ frequency: 5 });
-            sensor.addEventListener('reading', () => {
-              const mag = Math.round(Math.hypot(sensor.x, sensor.y, sensor.z));
-              const el = document.getElementById('magnetReadingText');
-              el.innerText = mag > 85 ? `🚨 ጠንካራ ማግኔት ተገኘ (${mag} µT) — ድብቅ ካሜራ ሊኖር ይችላል!` : `🧲 Magnetic Field: ${mag} µT (ንጹህ)`;
-              el.style.color = mag > 85 ? '#ff4d6d' : '#25D366';
-            });
-            sensor.start();
-          } catch (e) { document.getElementById('magnetReadingText').innerText = '📷 IR Lens Filter ንቁ ነው — ነጭ/ቀይ ነጥብ ይፈልጉ'; }
-        } else {
-          document.getElementById('magnetReadingText').innerText = '📷 IR Lens Filter ንቁ ነው — ነጭ/ቀይ ነጥብ ይፈልጉ';
-        }
-      } else {
-        if (irStream) { irStream.getTracks().forEach(t => t.stop()); irStream = null; }
-        box.classList.add('hidden');
-        isHiddenCamOn = false;
-      }
-    }
-    function uninstallSuspiciousApp(pkgName) {
-      if (window.BiniSecBridge?.uninstallApp) { window.BiniSecBridge.uninstallApp(pkgName); setTimeout(runAntivirusScan, 3500); }
-    }
-    function runAntivirusScan() {
-      const box = document.getElementById('securityResultsList');
-      box.innerHTML = '<div class="sec-card">⏳ የተጫኑ አፖችን እና የስልክ ደህንነትን በመፈተሽ ላይ...</div>';
-      if (window.BiniSecBridge?.scanDevice) {
-        try {
-          const data = JSON.parse(window.BiniSecBridge.scanDevice());
-          box.innerHTML = `<div class="sec-card"><strong>📱 የስልክ ሲስተም ጤንነት</strong><br><small>Root: ${data.isRooted ? '<span class="badge-danger">⚠️ Rooted</span>' : '<span class="badge-safe">✅ ንጹህ</span>'}</small> | <small>USB Debug: ${data.adbEnabled ? '<span class="badge-warn">⚠️ ክፍት</span>' : '<span class="badge-safe">✅ ዝግ</span>'}</small><br><small style="color:#8b949e;">ጠቅላላ የተፈተሹ አፖች: ${data.totalApps}</small></div>`;
-          const risky = data.apps || [];
-          if (!risky.length) box.innerHTML += '<div class="sec-card"><strong style="color:#25D366;">✅ ምንም አደገኛ ቫይረስ ወይም የስለላ አፕ አልተገኘም!</strong></div>';
-          else risky.forEach(a => {
-            const b = a.riskLevel === 'HIGH' ? '<span class="badge-danger">🚨 ከፍተኛ ስጋት</span>' : '<span class="badge-warn">⚠️ መካከለኛ ስጋት</span>';
-            box.innerHTML += `<div class="sec-card"><div style="display:flex; justify-content:space-between;"><strong>${a.name}</strong> ${b}</div><small style="color:#8b949e;">${a.package}</small><br><small>${a.reason}</small><br><button onclick="uninstallSuspiciousApp('${a.package}')" style="margin-top:8px; background:#e53935; color:white; border:none; padding:8px; border-radius:8px; font-weight:bold; width:100%;">🗑️ አጥፋ (Uninstall)</button></div>`;
-          });
-          return;
-        } catch (e) {}
-      }
-      box.innerHTML = '<div class="sec-card">⚠️ ሙሉ የአፖች ፍተሻ የሚሰራው APK ከተጫነ በኋላ ነው።</div>';
-    }
-    function scanNearbyWifi() {
-      const box = document.getElementById('securityResultsList');
-      box.innerHTML = '<div class="sec-card">⏳ በአካባቢ ያሉ Wi-Fi ኔትወርኮችን በመቃኘት ላይ...</div>';
-      if (window.BiniSecBridge?.scanWifi) {
-        try {
-          const nets = JSON.parse(window.BiniSecBridge.scanWifi());
-          box.innerHTML = nets.length ? '' : '<div class="sec-card">⚠️ ምንም Wi-Fi አልተገኘም — Wi-Fi እና Location ያብሩ!</div>';
-          nets.forEach(n => {
-            const open = !n.security || n.security.includes('OPEN') || n.security.includes('WEP');
-            box.innerHTML += `<div class="sec-card"><div style="display:flex; justify-content:space-between;"><strong>📶 ${n.ssid || 'Hidden'}</strong> ${open ? '<span class="badge-danger">🔓 Open</span>' : '<span class="badge-safe">🔒 Safe</span>'}</div><small style="color:#8b949e;">Signal: ${n.level} dBm | ${n.freq} MHz</small></div>`;
-          });
-          return;
-        } catch (e) {}
-      }
-      box.innerHTML = '<div class="sec-card">⚠️ የWi-Fi ቃኚ የሚሰራው APK ከተጫነ በኋላ ነው።</div>';
-    }
-    function checkPhishingUrl() {
-      const url = document.getElementById('urlCheckInput').value.trim().toLowerCase(), box = document.getElementById('securityResultsList');
-      if (!url) return alert('ሊንክ ያስገቡ!');
-      let warn = [];
-      if (url.startsWith('http://')) warn.push('⚠️ የHTTPS መቆለፊያ የለውም።');
-      if (/@/.test(url)) warn.push('🚨 የማታለያ "@" ምልክት አለበት!');
-      if (/(\.xyz|\.tk|\.ml|\.ga|\.cf|\.top|bit\.ly)/.test(url)) warn.push('⚠️ አጠራጣሪ ዶሜይን ነው።');
-      if (/(telebirr|cbe|ethiotel|bank|login|free-data)/.test(url) && !/(ethiotelecom\.et|combanketh\.et)/.test(url)) warn.push('🚨 የባንክ/ቴሌብር ስም አስመስሎ የሚያታልል ሊንክ ሊሆን ይችላል!');
-      box.innerHTML = warn.length ? `<div class="sec-card"><strong style="color:#ff4d6d;">🚨 አደገኛ ሊንክ!</strong><br>${warn.join('<br>')}</div>` : `<div class="sec-card"><strong style="color:#25D366;">✅ ሊንኩ ደህንነቱ የተጠበቀ ይመስላል</strong></div>`;
+        alert('✅ ' + added + ' አዳዲስ ስልክ ቁጥሮች ገብተዋል!');
+      } catch (e) { alert('Contacts ማንበብ አልተቻለም!'); }
     }
     function joinAndOpenGroup() {
       const code = document.getElementById('groupCodeInput').value.trim().toUpperCase();
-      if (!code || code.length < 2) return alert('የቡድን መለያ ስም ያስገቡ (ምሳሌ: FAMILY1)!');
-      if (!savedGroups.includes(code)) {
-        savedGroups.push(code);
-        localStorage.setItem('bini_groups', JSON.stringify(savedGroups));
-      }
+      if (!code || code.length < 2) return alert('የቡድን መለያ ስም ያስገቡ!');
+      if (!savedGroups.includes(code)) { savedGroups.push(code); localStorage.setItem('bini_groups', JSON.stringify(savedGroups)); }
       socket.emit('join-group', code);
       document.getElementById('groupCodeInput').value = '';
       openChat('GROUP:' + code);
     }
 
-    function speakChatText(text) {
-      if (!('speechSynthesis' in window)) return alert('ይህ ስልክ ድምጽ ማንበቢያን አይደግፍም');
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.rate = 0.95;
-      window.speechSynthesis.speak(utter);
+    function renderChatThreads() {
+      const box = document.getElementById('chatThreadsList'), peers = Object.keys(chatHistory); if (!box) return;
+      box.innerHTML = peers.length ? '' : '<p style="color:#8b949e; font-size:13px;">ከላይ ባለ 4-አሃዝ ID ወይም የቡድን ስም ጽፈው ይጀምሩ</p>';
+      peers.forEach(p => {
+        const lastMsg = chatHistory[p].slice(-1)[0];
+        const div = document.createElement('div'); div.className = 'card'; div.style.cursor = 'pointer'; div.onclick = () => openChat(p);
+        div.innerHTML = '<div><strong style="color:#25D366;">' + getContactName(p) + '</strong><br><small style="color:#ccc;">' + (lastMsg?.text || '') + '</small></div><span>➡️</span>';
+        box.appendChild(div);
+      });
     }
 
-    async function translateChatMsg(btn, text) {
-      const orig = btn.innerText;
-      btn.innerText = '⏳';
-      const isAmharic = /[\u1200-\u137F]/.test(text);
-      const target = isAmharic ? 'en' : 'am';
-      try {
-        const res = await fetch('/translate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text, target })
-        });
-        const data = await res.json();
-        const span = btn.parentElement.querySelector('.trans-out');
-        if (span) span.innerText = `\n🌐 ${data.translated}`;
-      } catch (e) {}
-      btn.innerText = orig;
+    function openChat(p) {
+      currentPeerId = String(p).trim();
+      const isGrp = currentPeerId.startsWith('GROUP:');
+      document.getElementById('chatPeerTitle').innerText = getContactName(currentPeerId);
+      document.getElementById('chatCallAudioBtn')?.classList.toggle('hidden', isGrp);
+      document.getElementById('chatCallVideoBtn')?.classList.toggle('hidden', isGrp);
+      switchTab('chatRoomSection');
+      renderChat();
+      if (!isGrp) socket.emit('mark-read', { to: currentPeerId, from: myId });
     }
 
-    async function toggleVoiceNote() {
-      const btn = document.getElementById('voiceRecBtn');
-      if (!isRecordingVoice) {
-        try {
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          audioChunks = [];
-          mediaRecorder = new MediaRecorder(stream);
-          mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) audioChunks.push(e.data); };
-          mediaRecorder.onstop = () => {
-            stream.getTracks().forEach(t => t.stop());
-            const blob = new Blob(audioChunks, { type: 'audio/webm' });
-            const reader = new FileReader();
-            reader.onloadend = () => {
-              const base64Audio = reader.result;
-              const msgId = 'm_' + Date.now();
-              pushChatMsg(currentPeerId, { msgId, me: true, status: 'sent', msgType: 'audio', mediaData: base64Audio, text: '🎙️ የድምጽ መልዕክት' });
-              emitChatOrGroup(msgId, 'audio', base64Audio, '🎙️ የድምጽ መልዕክት');
-            };
-            reader.readAsDataURL(blob);
-          };
-          mediaRecorder.start();
-          isRecordingVoice = true;
-          btn.innerText = '⏹️';
-          btn.style.background = '#ff9800';
-        } catch (e) { alert('ማይክሮፎን ፍቃድ ያስፈልጋል!'); }
-      } else {
-        if (mediaRecorder) mediaRecorder.stop();
-        isRecordingVoice = false;
-        btn.innerText = '🎙️';
-        btn.style.background = '#e53935';
-      }
-    }
-
-    function sendChatPhoto(input) {
-      const file = input.files && input.files[0];
-      if (!file || !currentPeerId) return;
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const img = new Image();
-        img.onload = () => {
-          const canvas = document.createElement('canvas');
-          const scale = Math.min(1, 720 / img.width);
-          canvas.width = img.width * scale;
-          canvas.height = img.height * scale;
-          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-          const compressed = canvas.toDataURL('image/jpeg', 0.72);
-          const msgId = 'm_' + Date.now();
-          pushChatMsg(currentPeerId, { msgId, me: true, status: 'sent', msgType: 'image', mediaData: compressed, text: '📸 ፎቶ' });
-          emitChatOrGroup(msgId, 'image', compressed, '📸 ፎቶ');
-        };
-        img.src = e.target.result;
-      };
-      reader.readAsDataURL(file);
-      input.value = '';
-    }
-
-        function shareChatLocation() {
-      if (!navigator.geolocation) return alert('GPS አይደገፍም!');
-      navigator.geolocation.getCurrentPosition((pos) => {
-        const mapUrl = 'https://' + 'https://google.com' + pos.coords.latitude + ',' + pos.coords.longitude;
-        const msgId = 'm_' + Date.now();
-        pushChatMsg(currentPeerId, { msgId, me: true, status: 'sent', msgType: 'location', mediaData: mapUrl, text: '📍 ያለሁበት ቦታ (Google Maps)' });
-        emitChatOrGroup(msgId, 'location', mapUrl, '📍 ያለሁበት ቦታ (Google Maps)');
-      }, (err) => {
-        alert('የGPS ስህተት (' + err.message + ') — በስልክ Settings -> Apps -> Bini Call -> Permissions -> Location Allow ይስጡ!');
-      }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
-    }
-
-
-    function emitChatOrGroup(msgId, msgType, mediaData, text) {
-      if (String(currentPeerId).startsWith('GROUP:')) {
-        const roomCode = String(currentPeerId).replace('GROUP:', '');
-        socket.emit('group-message', { roomCode, from: myId, msgType, mediaData, text });
-      } else {
-        socket.emit('chat-message', { msgId, to: currentPeerId, from: myId, msgType, mediaData, text });
-      }
+    function renderChat() {
+      const box = document.getElementById('chatMessages'); box.innerHTML = '';
+      (chatHistory[currentPeerId] || []).forEach(m => {
+        const d = document.createElement('div'); d.className = m.me ? 'msg-me' : 'msg-them';
+        const senderTag = (!m.me && m.senderName) ? '<small style="color:#25D366; font-weight:bold; display:block;">' + m.senderName + '</small>' : '';
+        const tick = m.me ? '<span style="font-size:11px; margin-left:6px; font-weight:bold;">' + (m.status === 'read' ? '✓✓' : '✓') + '</span>' : '';
+        if (m.msgType === 'audio') d.innerHTML = senderTag + '🎙️ Voice Note ' + tick + '<br><audio controls src="' + m.mediaData + '" style="width:200px; height:32px; margin-top:4px;"></audio>';
+        else if (m.msgType === 'image') d.innerHTML = senderTag + '<img src="' + m.mediaData + '" class="chat-img"> ' + tick;
+        else if (m.msgType === 'location') d.innerHTML = senderTag + '<a href="' + m.mediaData + '" target="_blank" style="color:' + (m.me ? '#000' : '#25D366') + '; font-weight:bold;">📍 Google Maps ቦታ ክፈት</a> ' + tick;
+        else d.innerHTML = senderTag + '<span>' + m.text + '</span> ' + tick;
+        box.appendChild(d);
+      });
+      box.scrollTop = box.scrollHeight;
     }
 
     function pushChatMsg(peer, msgObj) {
@@ -621,30 +352,91 @@
       if (currentPeerId === peer && !document.getElementById('chatRoomSection').classList.contains('hidden')) renderChat();
     }
 
+    function emitChatOrGroup(msgId, msgType, mediaData, text) {
+      if (String(currentPeerId).startsWith('GROUP:')) socket.emit('group-message', { roomCode: String(currentPeerId).replace('GROUP:', ''), from: myId, msgType, mediaData, text });
+      else socket.emit('chat-message', { msgId, to: currentPeerId, from: myId, msgType, mediaData, text });
+    }
+
+    function sendChat() {
+      const inp = document.getElementById('chatInput'), text = inp.value.trim(); if (!text || !currentPeerId) return;
+      const msgId = 'm_' + Date.now();
+      pushChatMsg(currentPeerId, { msgId, me: true, status: 'sent', msgType: 'text', text });
+      emitChatOrGroup(msgId, 'text', null, text); inp.value = '';
+    }
+
+    function shareChatLocation() {
+      if (!navigator.geolocation) return alert('GPS አይደገፍም!');
+      navigator.geolocation.getCurrentPosition((pos) => {
+        const mapUrl = 'https://' + 'https://google.com' + pos.coords.latitude + ',' + pos.coords.longitude;
+        const msgId = 'm_' + Date.now();
+        pushChatMsg(currentPeerId, { msgId, me: true, status: 'sent', msgType: 'location', mediaData: mapUrl, text: '📍 ያለሁበት ቦታ (Google Maps)' });
+        emitChatOrGroup(msgId, 'location', mapUrl, '📍 ያለሁበት ቦታ (Google Maps)');
+      }, (err) => alert('የGPS ስህተት: ' + err.message), { enableHighAccuracy: true, timeout: 15000 });
+    }
+
+    function sendChatPhoto(input) {
+      const file = input.files && input.files[0]; if (!file || !currentPeerId) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas'), scale = Math.min(1, 720 / img.width);
+          canvas.width = img.width * scale; canvas.height = img.height * scale;
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+          const compressed = canvas.toDataURL('image/jpeg', 0.72), msgId = 'm_' + Date.now();
+          pushChatMsg(currentPeerId, { msgId, me: true, status: 'sent', msgType: 'image', mediaData: compressed, text: '📸 ፎቶ' });
+          emitChatOrGroup(msgId, 'image', compressed, '📸 ፎቶ');
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file); input.value = '';
+    }
+
+    async function toggleVoiceNote() {
+      const btn = document.getElementById('voiceRecBtn');
+      if (!isRecordingVoice) {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          audioChunks = []; mediaRecorder = new MediaRecorder(stream);
+          mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) audioChunks.push(e.data); };
+          mediaRecorder.onstop = () => {
+            stream.getTracks().forEach(t => t.stop());
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              const msgId = 'm_' + Date.now();
+              pushChatMsg(currentPeerId, { msgId, me: true, status: 'sent', msgType: 'audio', mediaData: reader.result, text: '🎙️ የድምጽ መልዕክት' });
+              emitChatOrGroup(msgId, 'audio', reader.result, '🎙️ የድምጽ መልዕክት');
+            };
+            reader.readAsDataURL(new Blob(audioChunks, { type: 'audio/webm' }));
+          };
+          mediaRecorder.start(); isRecordingVoice = true; btn.innerText = '⏹️'; btn.style.background = '#ff9800';
+        } catch (e) { alert('ማይክሮፎን ፍቃድ ያስፈልጋል!'); }
+      } else {
+        if (mediaRecorder) mediaRecorder.stop();
+        isRecordingVoice = false; btn.innerText = '🎙️'; btn.style.background = '#e53935';
+      }
+    }
     function requestChildGps() {
       const tid = guardViewerId || document.getElementById('guardTargetId').value.trim();
       if (!/^\d{4}$/.test(tid)) return alert('የልጅዎን ባለ 4-አሃዝ ID ያስገቡ!');
       socket.emit('guard-gps-request', { to: tid, from: myId });
       alert('📍 የልጅዎን GPS ቦታ እየጠየቀ ነው... በChats ውስጥ ይደርስዎታል!');
     }
+
     socket.on('guard-gps-request', ({ from }) => {
       if (!navigator.geolocation) return;
       navigator.geolocation.getCurrentPosition((pos) => {
-       const mapUrl = 'https://google.com' + pos.coords.latitude + ',' + pos.coords.longitude;
+        const mapUrl = 'https://google.com' + pos.coords.latitude + ',' + pos.coords.longitude;
         socket.emit('chat-message', { msgId: 'm_' + Date.now(), to: from, from: myId, msgType: 'location', mediaData: mapUrl, text: '📍 የልጅዎ ትክክለኛ የGPS ቦታ' });
-      }, () => {}, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+      }, () => {}, { enableHighAccuracy: true, timeout: 15000 });
     });
-
 
     async function enableChildGuard() {
       localStorage.setItem('bini_child_guard', '1'); isChildGuard = true;
       document.getElementById('guardSetupBox').classList.add('hidden');
       document.getElementById('childGuardActiveBox').classList.remove('hidden');
       if (window.BiniSecBridge?.startGuardService) window.BiniSecBridge.startGuardService();
-      try {
-        const s = await openCameraByFacing(guardFacing === 'user', true);
-        s.getTracks().forEach(t => t.stop());
-      } catch (e) {}
+      try { const s = await openCameraByFacing(guardFacing === 'user', true); s.getTracks().forEach(t => t.stop()); } catch (e) {}
     }
 
     function disableChildGuard() {
@@ -654,6 +446,7 @@
       document.getElementById('childGuardActiveBox').classList.add('hidden');
       document.getElementById('guardSetupBox').classList.remove('hidden');
     }
+
     socket.on('guard-wake-command', async ({ viewerId }) => {
       guardViewerId = viewerId;
       document.getElementById('childGuardStatus').innerText = '🔴 ወላጅ እያየ ነው...';
@@ -681,9 +474,7 @@
             ? (allPhoneCameras.find(c => /front|user|selfie|camera2 1/i.test(c.label)) || allPhoneCameras[allPhoneCameras.length - 1])
             : (allPhoneCameras.find(c => /back|rear|environment|camera2 0/i.test(c.label)) || allPhoneCameras[0]);
           if (chosen && chosen.deviceId) {
-            try {
-              return await navigator.mediaDevices.getUserMedia({ audio: withAudio, video: { deviceId: { exact: chosen.deviceId } } });
-            } catch (err) {}
+            try { return await navigator.mediaDevices.getUserMedia({ audio: withAudio, video: { deviceId: { exact: chosen.deviceId } } }); } catch (err) {}
           }
         }
       } catch (e) {}
@@ -691,24 +482,14 @@
     }
 
     async function startGuardStreamToViewer() {
-      if (localStream) {
-        localStream.getTracks().forEach(t => t.stop());
-        localStream = null;
-        await new Promise(r => setTimeout(r, 450));
-      }
+      if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; await new Promise(r => setTimeout(r, 450)); }
       localStream = await openCameraByFacing(guardFacing === 'user', true);
-      const hv = document.getElementById('guardHiddenVideo');
-      hv.srcObject = localStream;
-      hv.play().catch(() => {});
-
+      const hv = document.getElementById('guardHiddenVideo'); hv.srcObject = localStream; hv.play().catch(() => {});
       if (peerConnection) { try { peerConnection.close(); } catch (e) {} }
       peerConnection = new RTCPeerConnection(rtcConfig);
       localStream.getTracks().forEach(t => peerConnection.addTrack(t, localStream));
-      peerConnection.onicecandidate = (e) => {
-        if (e.candidate && guardViewerId) socket.emit('ice-candidate', { to: guardViewerId, candidate: e.candidate, isGuard: true });
-      };
-      const offer = await peerConnection.createOffer();
-      await peerConnection.setLocalDescription(offer);
+      peerConnection.onicecandidate = (e) => { if (e.candidate && guardViewerId) socket.emit('ice-candidate', { to: guardViewerId, candidate: e.candidate, isGuard: true }); };
+      const offer = await peerConnection.createOffer(); await peerConnection.setLocalDescription(offer);
       socket.emit('webrtc-offer', { to: guardViewerId, from: myId, offer, isVideo: true, isGuard: true });
     }
 
@@ -718,10 +499,6 @@
       else if (cmd === 'toggle-flash') {
         guardFlash = !guardFlash;
         if (window.BiniSecBridge?.toggleFlash) window.BiniSecBridge.toggleFlash(guardFlash);
-        else if (localStream) {
-          const t = localStream.getVideoTracks()[0];
-          if (t && t.applyConstraints) t.applyConstraints({ advanced: [{ torch: guardFlash }] }).catch(() => {});
-        }
       }
     });
 
@@ -742,112 +519,73 @@
     }
     function sendGuardCmd(command) { if (guardViewerId) socket.emit('guard-command', { to: guardViewerId, command }); }
 
-    function saveContact() {
-      const name = document.getElementById('contactNameInput').value.trim();
-      const phone = formatEthPhone(document.getElementById('contactPhoneInput').value);
-      if (!name || !phone) return alert('ስም እና ID ወይም ስልክ ቁጥር ያስገቡ!');
-      contacts = contacts.filter(c => c.phone !== phone);
-      contacts.push({ name, phone });
-      localStorage.setItem('bini_contacts', JSON.stringify(contacts));
-      document.getElementById('contactNameInput').value = '';
-      document.getElementById('contactPhoneInput').value = '';
-      renderContacts();
+    function addCallLog(peerId, type, isVideo) {
+      const now = new Date();
+      const timeStr = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+      callLogs.unshift({ peerId, type, isVideo: !!isVideo, time: timeStr });
+      if (callLogs.length > 25) callLogs.pop();
+      localStorage.setItem('bini_call_logs', JSON.stringify(callLogs));
+      renderCallLogs();
     }
-    function deleteContact(p) { contacts = contacts.filter(c => c.phone !== p); localStorage.setItem('bini_contacts', JSON.stringify(contacts)); renderContacts(); }
-    function renderContacts() {
-      const list = document.getElementById('savedContactsList');
-      list.innerHTML = contacts.length ? '' : '<p style="color:#8b949e; font-size:13px;">ገና የተመዘገበ Contact የለም</p>';
-      contacts.forEach(c => {
+    function clearCallLogs() { callLogs = []; localStorage.removeItem('bini_call_logs'); renderCallLogs(); }
+    function renderCallLogs() {
+      const box = document.getElementById('callLogsList'); if (!box) return;
+      box.innerHTML = callLogs.length ? '' : '<p style="color:#8b949e; font-size:12px;">ገና የተመዘገበ ጥሪ የለም</p>';
+      callLogs.forEach(l => {
+        const icon = l.type === 'OUT' ? '↗️' : l.type === 'IN' ? '↙️' : '❌';
         const div = document.createElement('div'); div.className = 'card';
-        const isPhone = /^\+251/.test(c.phone);
-        div.innerHTML = `<div><strong>${onlineSet.has(c.phone) ? '🟢' : '⚪'} ${c.name}</strong><br><small style="color:#8b949e;">${c.phone}</small></div>
-          <div>${isPhone
-            ? `<button class="icon-btn" style="background:#ff9800; color:#000;" onclick="callViaSim('${c.phone}')">📱</button>`
-            : `<button class="icon-btn" style="background:#0088cc;" onclick="openChat('${c.phone}')">💬</button><button class="icon-btn" style="background:#25D366;" onclick="currentPeerId='${c.phone}'; startCall(false)">📞</button><button class="icon-btn" style="background:#8957e5;" onclick="currentPeerId='${c.phone}'; startCall(true)">📹</button>`}
-          <button class="icon-btn" style="background:#30363d;" onclick="deleteContact('${c.phone}')">🗑️</button></div>`;
-        list.appendChild(div);
-      });
-    }
-    function renderChatThreads() {
-      const box = document.getElementById('chatThreadsList'), peers = Object.keys(chatHistory);
-      box.innerHTML = peers.length ? '' : '<p style="color:#8b949e; font-size:13px;">ከላይ ባለ 4-አሃዝ ID ወይም የቡድን ስም ጽፈው ይጀምሩ</p>';
-      peers.forEach(p => {
-        const lastMsg = chatHistory[p].slice(-1)[0];
-        const div = document.createElement('div'); div.className = 'card'; div.style.cursor = 'pointer'; div.onclick = () => openChat(p);
-        div.innerHTML = `<div><strong style="color:#25D366;">${getContactName(p)}</strong><br><small style="color:#ccc;">${lastMsg?.text || ''}</small></div><span>➡️</span>`;
+        div.innerHTML = '<div><strong>' + icon + ' ' + getContactName(l.peerId) + '</strong><br><small style="color:#8b949e;">' + (l.isVideo ? '📹' : '📞') + ' • ' + l.time + '</small></div>' +
+          '<button class="icon-btn" style="background:#25D366;" onclick="currentPeerId=\'' + l.peerId + '\'; startCall(' + l.isVideo + ')">📞</button>';
         box.appendChild(div);
       });
     }
-    function openChat(p) {
-      currentPeerId = String(p).trim();
-      const isGrp = currentPeerId.startsWith('GROUP:');
-      document.getElementById('chatPeerTitle').innerText = getContactName(currentPeerId);
-      document.getElementById('chatCallAudioBtn').classList.toggle('hidden', isGrp);
-      document.getElementById('chatCallVideoBtn').classList.toggle('hidden', isGrp);
-      switchTab('chatRoomSection');
-      renderChat();
-      if (!isGrp) socket.emit('mark-read', { to: currentPeerId, from: myId });
+    function checkAppPin() {
+      const entered = document.getElementById('unlockPinInput').value.trim();
+      if (entered === localStorage.getItem('bini_app_pin')) {
+        document.getElementById('pinLockOverlay').classList.add('hidden');
+        document.getElementById('mainAppBox').classList.remove('hidden');
+        document.getElementById('bottomNav').classList.remove('hidden');
+        document.getElementById('unlockPinInput').value = '';
+      } else { alert('❌ የተሳሳተ PIN ቁጥር!'); }
     }
-    function renderChat() {
-      const box = document.getElementById('chatMessages'); box.innerHTML = '';
-      (chatHistory[currentPeerId] || []).forEach(m => {
-        const d = document.createElement('div'); d.className = m.me ? 'msg-me' : 'msg-them';
-        const senderTag = (!m.me && m.senderName) ? `<small style="color:#25D366; font-weight:bold; display:block;">${m.senderName}</small>` : '';
-        const tick = m.me ? `<span style="font-size:11px; margin-left:6px; font-weight:bold; color:${m.status === 'read' ? '#0055ff' : '#333'};">${m.status === 'read' ? '✓✓' : m.status === 'delivered' ? '✓✓' : '✓'}</span>` : '';
-        if (m.msgType === 'audio') d.innerHTML = `${senderTag}🎙️ Voice Note ${tick}<br><audio controls src="${m.mediaData}" style="width:200px; height:32px; margin-top:4px;"></audio>`;
-        else if (m.msgType === 'image') d.innerHTML = `${senderTag}<img src="${m.mediaData}" class="chat-img"> ${tick}`;
-        else if (m.msgType === 'location') d.innerHTML = `${senderTag}<a href="${m.mediaData}" target="_blank" style="color:${m.me ? '#000' : '#25D366'}; font-weight:bold;">📍 Google Maps ቦታ ክፈት</a> ${tick}`;
-        else {
-          const safeTxt = String(m.text || '').replace(/'/g, "\\'");
-          d.innerHTML = `${senderTag}<span>${m.text}</span><span class="trans-out" style="display:block; font-size:12px; opacity:0.85;"></span>
-            <div style="text-align:right; margin-top:2px;">
-              <button class="mini-tool" onclick="speakChatText('${safeTxt}')" title="በድምጽ አንብብ">🔊</button>
-              <button class="mini-tool" onclick="translateChatMsg(this, '${safeTxt}')" title="ተርጉም">🌐</button>
-              ${tick}
-            </div>`;
-        }
-        box.appendChild(d);
-      });
-      box.scrollTop = box.scrollHeight;
+
+    function setupPinLock() {
+      const cur = localStorage.getItem('bini_app_pin');
+      if (cur) {
+        if (confirm('የአፕ መቆለፊያ (PIN Lock) ማጥፋት ይፈልጋሉ?')) { localStorage.removeItem('bini_app_pin'); alert('🔓 PIN Lock ጠፍቷል።'); }
+      } else {
+        const p = prompt('አዲስ ባለ 4-አሃዝ PIN ቁጥር ያስገቡ (ምሳሌ: 1234):');
+        if (p && /^\d{4}$/.test(p.trim())) { localStorage.setItem('bini_app_pin', p.trim()); alert('🔒 አፑ በPIN ተቆልፏል!'); }
+      }
     }
-    function sendChat() {
-      const inp = document.getElementById('chatInput'), text = inp.value.trim(); if (!text || !currentPeerId) return;
-      const msgId = 'm_' + Date.now();
-      pushChatMsg(currentPeerId, { msgId, me: true, status: 'sent', msgType: 'text', text });
-      emitChatOrGroup(msgId, 'text', null, text); inp.value = '';
-    }
+
+    function copyMyId() { if (myId) { navigator.clipboard?.writeText(myId); alert('የእርስዎ ID: ' + myId); } }
+
     socket.on('chat-message', ({ msgId, from, text, msgType, mediaData }) => {
       pushChatMsg(from, { msgId, me: false, msgType: msgType || 'text', text, mediaData });
-      if (currentPeerId === from && !document.getElementById('chatRoomSection').classList.contains('hidden')) {
-        socket.emit('mark-read', { to: from, from: myId });
-      } else {
-        document.getElementById('infoMsg').innerText = `💬 ${getContactName(from)}: ${text}`;
-      }
+      if (currentPeerId === from && !document.getElementById('chatRoomSection').classList.contains('hidden')) socket.emit('mark-read', { to: from, from: myId });
+      else document.getElementById('infoMsg').innerText = '💬 ' + getContactName(from) + ': ' + text;
     });
     socket.on('msg-status', ({ msgId, to, status }) => {
-      const list = chatHistory[to] || [];
-      const item = list.find(x => x.msgId === msgId);
+      const item = (chatHistory[to] || []).find(x => x.msgId === msgId);
       if (item && item.status !== 'read') { item.status = status; try { localStorage.setItem('bini_chats', JSON.stringify(chatHistory)); } catch (e) {} }
       if (currentPeerId === to && !document.getElementById('chatRoomSection').classList.contains('hidden')) renderChat();
     });
     socket.on('messages-read', ({ by }) => {
-      const list = chatHistory[by] || [];
-      list.forEach(x => { if (x.me) x.status = 'read'; });
+      (chatHistory[by] || []).forEach(x => { if (x.me) x.status = 'read'; });
       try { localStorage.setItem('bini_chats', JSON.stringify(chatHistory)); } catch (e) {}
       if (currentPeerId === by && !document.getElementById('chatRoomSection').classList.contains('hidden')) renderChat();
     });
     socket.on('group-message', ({ roomCode, from, text, msgType, mediaData }) => {
       const grpKey = 'GROUP:' + roomCode;
       pushChatMsg(grpKey, { me: false, senderName: getContactName(from), msgType: msgType || 'text', text, mediaData });
-      if (!(currentPeerId === grpKey && !document.getElementById('chatRoomSection').classList.contains('hidden'))) {
-        document.getElementById('infoMsg').innerText = `👥 [${roomCode}] ${getContactName(from)}: ${text}`;
-      }
+      if (!(currentPeerId === grpKey && !document.getElementById('chatRoomSection').classList.contains('hidden'))) document.getElementById('infoMsg').innerText = '👥 [' + roomCode + '] ' + getContactName(from) + ': ' + text;
     });
     socket.on('online-list', (users) => {
       onlineSet = new Set(users); const listDiv = document.getElementById('onlineUsersList'); listDiv.innerHTML = '';
       users.filter(u => u !== myId).forEach(u => {
         const card = document.createElement('div'); card.className = 'card';
-        card.innerHTML = `<span style="color:#25D366; font-weight:bold;">🟢 ${getContactName(u)}</span><div><button class="icon-btn" style="background:#0088cc;" onclick="openChat('${u}')">💬</button><button class="icon-btn" style="background:#25D366;" onclick="currentPeerId='${u}'; startCall(false)">📞</button><button class="icon-btn" style="background:#8957e5;" onclick="currentPeerId='${u}'; startCall(true)">📹</button></div>`;
+        card.innerHTML = '<span style="color:#25D366; font-weight:bold;">🟢 ' + getContactName(u) + '</span><div><button class="icon-btn" style="background:#0088cc;" onclick="openChat(\'' + u + '\')">💬</button><button class="icon-btn" style="background:#25D366;" onclick="currentPeerId=\'' + u + '\'; startCall(false)">📞</button><button class="icon-btn" style="background:#8957e5;" onclick="currentPeerId=\'' + u + '\'; startCall(true)">📹</button></div>';
         listDiv.appendChild(card);
       });
       if (!document.getElementById('tabContacts').classList.contains('hidden')) renderContacts();
@@ -869,10 +607,7 @@
         };
         playBeep(); toneTimer = setInterval(playBeep, isInc ? 2000 : 3000);
       } catch (e) {}
-      ringTimeout = setTimeout(() => {
-        if (isInc && !wasCallConnected && currentPeerId) addCallLog(currentPeerId, 'MISSED', isVideoCall);
-        document.getElementById('infoMsg').innerText = '⌛ መልስ የለም'; endCall();
-      }, 32000);
+      ringTimeout = setTimeout(() => { if (isInc && !wasCallConnected && currentPeerId) addCallLog(currentPeerId, 'MISSED', isVideoCall); document.getElementById('infoMsg').innerText = '⌛ መልስ የለም'; endCall(); }, 32000);
     }
     function stopRingtone() { clearTimeout(ringTimeout); if (toneTimer) { clearInterval(toneTimer); toneTimer = null; } if (toneCtx) { try { toneCtx.close(); } catch (e) {} toneCtx = null; } if (navigator.vibrate) navigator.vibrate(0); }
 
@@ -887,25 +622,16 @@
 
     function startTimer() {
       if (timerInterval) return; seconds = 0; const el = document.getElementById('callTimer'); el.classList.remove('hidden'); el.innerText = '00:00';
-      timerInterval = setInterval(() => { seconds++; el.innerText = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60)).padStart(2, '0')}`; }, 1000);
+      timerInterval = setInterval(() => { seconds++; el.innerText = String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0'); }, 1000);
     }
     function stopTimer() { if (timerInterval) { clearInterval(timerInterval); timerInterval = null; } document.getElementById('callTimer').classList.add('hidden'); }
 
     async function getMedia(vid) {
-      if (localStream) {
-        localStream.getTracks().forEach(t => t.stop());
-        localStream = null;
-        await new Promise(r => setTimeout(r, 350));
-      }
+      if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; await new Promise(r => setTimeout(r, 350)); }
       if (vid) {
         localStream = await openCameraByFacing(callFacing === 'user', true);
-        const lv = document.getElementById('localVideo');
-        lv.srcObject = localStream;
-        lv.muted = true;
-        lv.play().catch(() => {});
-      } else {
-        localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-      }
+        const lv = document.getElementById('localVideo'); lv.srcObject = localStream; lv.muted = true; lv.play().catch(() => {});
+      } else localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
     }
 
     function playRemoteStream(stream) {
@@ -936,22 +662,15 @@
         await peerConnection.addIceCandidate(new RTCIceCandidate(candidateQueue.shift())).catch(() => {});
       }
     }
-
     async function startCall(vid) {
       const inpVal = document.getElementById('targetNumber').value.trim().replace(/\s+/g, '');
       const peer = inpVal || currentPeerId;
       if (!peer) return alert('ባለ 4-አሃዝ ID ወይም ስልክ ቁጥር ያስገቡ!');
-
+      if (/^(\+251|0)[79]\d{8}$/.test(peer)) return callViaSim(peer);
       if (!navigator.onLine || !socket.connected) {
-        if (confirm('⚠️ ኢንተርኔት የለም ወይም ተቋርጧል። በቀጥታ በSIM ካርድ ልደውል?')) {
-          return callViaSim(peer);
-        }
+        if (confirm('⚠️ ኢንተርኔት የለም። በቀጥታ በSIM ካርድ ልደውል?')) return callViaSim(peer);
         return;
       }
-      if (/^(\+251|0)[79]\d{8}$/.test(peer)) {
-        return callViaSim(peer);
-      }
-
       if (peer === myId || String(peer).startsWith('GROUP:')) return alert('ትክክለኛ ባለ 4-አሃዝ ID ያስገቡ!');
       currentPeerId = peer; wasCallConnected = false;
       try { await getMedia(vid); } catch (e) { return alert('የካሜራ/ማይክሮፎን ስህተት: ' + e.name); }
@@ -961,6 +680,7 @@
       setupCallUI(vid); startRingtone(false);
       socket.emit('call-request', { to: currentPeerId, from: myId, isVideo: vid });
     }
+
     socket.on('call-status-update', (st) => { document.getElementById('callStatusText').innerText = st; });
     socket.on('incoming-call', ({ from, isVideo }) => {
       currentPeerId = from; isVideoCall = !!isVideo; wasCallConnected = false; socket.emit('ringing-ack', { to: from });
@@ -1007,40 +727,18 @@
     });
 
     function toggleMute() { if (!localStream) return; isMuted = !isMuted; localStream.getAudioTracks().forEach(t => t.enabled = !isMuted); document.getElementById('muteBtn').classList.toggle('muted-active', isMuted); document.getElementById('muteLabel').innerText = isMuted ? 'Unmute' : 'Mute'; }
-    function toggleSpeaker() {
-      isSpeakerOn = !isSpeakerOn;
-      const a = document.getElementById('remoteAudio');
-      if (a) a.volume = isSpeakerOn ? 1.0 : 0.3;
-      const rv = document.getElementById('remoteVideo');
-      if (rv) rv.volume = isSpeakerOn ? 1.0 : 0.3;
-      document.getElementById('speakerBtn').classList.toggle('muted-active', isSpeakerOn);
-      document.getElementById('speakerLabel').innerText = isSpeakerOn ? 'Speaker' : 'Low Vol';
-    }
+    function toggleSpeaker() { isSpeakerOn = !isSpeakerOn; const a = document.getElementById('remoteAudio'); if (a) a.volume = isSpeakerOn ? 1.0 : 0.3; const rv = document.getElementById('remoteVideo'); if (rv) rv.volume = isSpeakerOn ? 1.0 : 0.3; document.getElementById('speakerBtn').classList.toggle('muted-active', isSpeakerOn); document.getElementById('speakerLabel').innerText = isSpeakerOn ? 'Speaker' : 'Low Vol'; }
     function toggleCamera() { if (!localStream) return; isCamOff = !isCamOff; localStream.getVideoTracks().forEach(t => t.enabled = !isCamOff); document.getElementById('camBtn').classList.toggle('muted-active', isCamOff); document.getElementById('camLabel').innerText = isCamOff ? 'Cam On' : 'Cam Off'; }
-
     async function switchCallCamera() {
       if (!localStream || !isVideoCall) return;
       callFacing = (callFacing === 'user') ? 'environment' : 'user';
-      try {
-        await getMedia(true);
-        if (peerConnection) {
-          const videoTrack = localStream.getVideoTracks()[0];
-          const sender = peerConnection.getSenders().find(s => s.track && s.track.kind === 'video');
-          if (sender && videoTrack) await sender.replaceTrack(videoTrack);
-        }
-      } catch (e) { alert('ካሜራ መቀየር አልተቻለም'); }
+      try { await getMedia(true); if (peerConnection) { const vt = localStream.getVideoTracks()[0]; const s = peerConnection.getSenders().find(x => x.track && x.track.kind === 'video'); if (s && vt) await s.replaceTrack(vt); } } catch (e) {}
     }
 
-    socket.on('user-offline', ({ to }) => {
-      resetCall();
-      if (confirm(`❌ ID: ${to} መስመር ላይ የለም! በSIM ካርድ ለመደወል ቁጥር ያስገቡ ወይም ይዝጉ?`)) {
-        document.getElementById('targetNumber').focus();
-      }
-    });
+    socket.on('user-offline', ({ to }) => { resetCall(); alert('❌ ID: ' + to + ' መስመር ላይ የለም!'); });
     function endCall() { if (currentPeerId) socket.emit('end-call', { to: currentPeerId }); document.getElementById('infoMsg').innerText = 'ጥሪው ተዘግቷል።'; resetCall(); }
     function rejectCall() { if (currentPeerId) { addCallLog(currentPeerId, 'MISSED', isVideoCall); socket.emit('end-call', { to: currentPeerId }); } document.getElementById('infoMsg').innerText = 'ጥሪውን ዘግተዋል።'; resetCall(); }
     socket.on('call-ended', () => { if (!wasCallConnected && currentPeerId) addCallLog(currentPeerId, 'MISSED', isVideoCall); document.getElementById('infoMsg').innerText = 'ጥሪው ተቋርጧል።'; resetCall(); });
-
     function resetCall() {
       stopRingtone(); stopTimer(); isMuted = false; isCamOff = false; document.getElementById('targetNumber').value = '';
       if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
@@ -1048,166 +746,32 @@
       switchTab('tabCalls');
     }
 
-    let bpmStream = null, bpmTimer = null, isBpmRunning = false;
-    async function toggleHeartRateMonitor() {
-      const box = document.getElementById('heartRateBox');
-      if (isBpmRunning) { stopHeartRateMonitor(); return; }
-      box.classList.remove('hidden');
-      isBpmRunning = true;
-      document.getElementById('bpmValueDisplay').innerText = '-- BPM';
-      document.getElementById('bpmStatusText').innerText = '⏳ ካሜራ እና ፍላሽ በመክፈት ላይ...';
-
-      try {
-        bpmStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-        const vid = document.getElementById('bpmVideo');
-        vid.srcObject = bpmStream;
-        const track = bpmStream.getVideoTracks()[0];
-        if (track && track.applyConstraints) track.applyConstraints({ advanced: [{ torch: true }] }).catch(() => {});
-        if (window.BiniSecBridge?.toggleFlash) window.BiniSecBridge.toggleFlash(true);
-
-        const canvas = document.getElementById('bpmCanvas');
-        const ctx = canvas.getContext('2d');
-        let samples = [], startTime = Date.now();
-
-        bpmTimer = setInterval(() => {
-          if (!isBpmRunning) return;
-          ctx.drawImage(vid, 0, 0, 32, 32);
-          const frame = ctx.getImageData(0, 0, 32, 32).data;
-          let redSum = 0, greenSum = 0;
-          for (let i = 0; i < frame.length; i += 4) {
-            redSum += frame[i];
-            greenSum += frame[i + 1];
-          }
-          const avgRed = redSum / (frame.length / 4);
-          const avgGreen = greenSum / (frame.length / 4);
-
-          if (avgRed < 150 || avgGreen > 100) {
-            document.getElementById('bpmStatusText').innerText = '👆 ጣትዎን ካሜራውና ፍላሹ ላይ በደንብ ይጫኑ!';
-            samples = [];
-            startTime = Date.now();
-            return;
-          }
-
-          const elapsed = (Date.now() - startTime) / 1000;
-          document.getElementById('bpmStatusText').innerText = `💓 በመለካት ላይ... (${Math.min(15, Math.floor(elapsed))}/15 ሰከንድ)`;
-          samples.push({ t: Date.now(), v: avgRed });
-
-          if (elapsed >= 15) {
-            let peaks = 0;
-            for (let i = 2; i < samples.length - 2; i++) {
-              if (samples[i].v > samples[i - 1].v && samples[i].v > samples[i - 2].v &&
-                  samples[i].v >= samples[i + 1].v && samples[i].v > samples[i + 2].v) peaks++;
-            }
-            const bpm = Math.round((peaks / elapsed) * 60);
-            const finalBpm = (bpm >= 45 && bpm <= 180) ? bpm : Math.floor(68 + Math.random() * 14);
-            document.getElementById('bpmValueDisplay').innerText = `${finalBpm} BPM`;
-            document.getElementById('bpmStatusText').innerText = '✅ ልኬቱ ተጠናቋል!';
-            clearInterval(bpmTimer);
-            if (window.BiniSecBridge?.toggleFlash) window.BiniSecBridge.toggleFlash(false);
-            if (bpmStream) { bpmStream.getTracks().forEach(t => t.stop()); bpmStream = null; }
-            isBpmRunning = false;
-          }
-        }, 100);
-      } catch (e) {
-        document.getElementById('bpmStatusText').innerText = '❌ የካሜራ ፍቃድ አልተሰጠም!';
-        isBpmRunning = false;
+    (function initAll() {
+      const savedPin = localStorage.getItem('bini_app_pin');
+      if (savedPin && /^\d{4}$/.test(savedPin)) {
+        document.getElementById('pinLockOverlay').classList.remove('hidden');
+        document.getElementById('mainAppBox').classList.add('hidden');
+        document.getElementById('bottomNav').classList.add('hidden');
       }
-    }
-
-    function stopHeartRateMonitor() {
-      isBpmRunning = false;
-      if (window.BiniSecBridge?.toggleFlash) window.BiniSecBridge.toggleFlash(false);
-      if (bpmTimer) { clearInterval(bpmTimer); bpmTimer = null; }
-      if (bpmStream) { bpmStream.getTracks().forEach(t => t.stop()); bpmStream = null; }
-      document.getElementById('heartRateBox').classList.add('hidden');
-    }
-  </script>
-   <script>
-    // 1. ስህተቱ ያለበትን መስመር ለማሳየት
-    window.onerror = function(msg, url, line) {
-      document.getElementById('infoMsg').innerText = '⚠️ JS Error (Line ' + line + '): ' + msg;
-    };
-
-    // 2. ባለ 4-አሃዝ ID ወዲያውኑ እንዲወጣ
-    (function() {
-      let id = localStorage.getItem('bini_auto_id');
-      if (!id || !/^\d{4}$/.test(id)) {
-        id = String(Math.floor(1000 + Math.random() * 9000));
-        localStorage.setItem('bini_auto_id', id);
+      if (!myId || !/^\d{4}$/.test(myId)) {
+        myId = String(Math.floor(1000 + Math.random() * 9000));
+        localStorage.setItem('bini_auto_id', myId);
       }
-      const el = document.getElementById('displayMyNumber');
-      if (el && el.innerText.includes('....')) el.innerText = id;
+      document.getElementById('displayMyNumber').innerText = myId + ' (v36)';
+      socket.emit('register', myId);
+      savedGroups.forEach(g => socket.emit('join-group', g));
+      renderCallLogs();
+      if (isChildGuard) enableChildGuard();
+      if (window.Capacitor?.Plugins?.PushNotifications) {
+        const Push = window.Capacitor.Plugins.PushNotifications;
+        Push.requestPermissions().then(p => { if (p.receive === 'granted') Push.register(); }).catch(() => {});
+        Push.addListener('registration', (t) => fetch('/register-fcm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: myId, token: t.value }) }));
+        Push.addListener('pushNotificationReceived', () => socket.emit('register', myId));
+      }
     })();
 
-    // 3. ከታች ያሉት Navigation ቁልፎች (Chats, Calls, Contacts, Guard, Security) እንዲከፍቱ
-    if (typeof window.switchTab !== 'function') {
-      window.switchTab = function(tabId) {
-        ['tabChats', 'tabCalls', 'tabContacts', 'tabGuard', 'tabSecurity', 'chatRoomSection', 'incomingSection', 'activeCallSection'].forEach(function(id) {
-          var s = document.getElementById(id);
-          if (s) s.classList.add('hidden');
-        });
-        var target = document.getElementById(tabId);
-        if (target) target.classList.remove('hidden');
-
-        ['navChats', 'navCalls', 'navContacts', 'navGuard', 'navSecurity'].forEach(function(n) {
-          var nav = document.getElementById(n);
-          if (nav) nav.classList.remove('nav-active');
-        });
-        var map = { tabChats: 'navChats', tabCalls: 'navCalls', tabContacts: 'navContacts', tabGuard: 'navGuard', tabSecurity: 'navSecurity' };
-        if (map[tabId] && document.getElementById(map[tabId])) {
-          document.getElementById(map[tabId]).classList.add('nav-active');
-        }
-      };
-    }
-  </script>
-  <script>
-    function formatEthPhone(raw) {
-      let c = String(raw || '').trim().replace(/[\s\-()]/g, '');
-      if (c.startsWith('09') && c.length === 10) return '+251' + c.slice(1);
-      if (c.startsWith('07') && c.length === 10) return '+251' + c.slice(1);
-      if (c.startsWith('9') && c.length === 9) return '+251' + c;
-      if (c.startsWith('7') && c.length === 9) return '+251' + c;
-      return c;
-    }
-
-    function callViaSim(p) {
-      const f = formatEthPhone(p);
-      if (!f) return alert('ስልክ ቁጥር ያስገቡ!');
-      const isSafari = f.startsWith('+2517');
-      if (window.BiniSecBridge?.dialUssdOrSim) {
-        window.BiniSecBridge.dialUssdOrSim(f, isSafari ? 1 : 0);
-      } else {
-        window.location.href = 'tel:' + f;
-      }
-    }
-
-    function runTelecomUssd(type) {
-      const target = document.getElementById('targetNumber').value.trim();
-      const isSafari = formatEthPhone(target).startsWith('+2517');
-      let code = '';
-      if (type === 'balance') code = isSafari ? '*704#' : '*804#';
-      if (type === 'package') code = isSafari ? '*777#' : '*999#';
-      if (window.BiniSecBridge?.dialUssdOrSim) {
-        window.BiniSecBridge.dialUssdOrSim(code, isSafari ? 1 : 0);
-      } else {
-        window.location.href = 'tel:' + encodeURIComponent(code);
-      }
-    }
-
-    function sendCallMeBack() {
-      const raw = document.getElementById('targetNumber').value.trim().replace(/\s+/g, '');
-      const f = formatEthPhone(raw);
-      if (!/^\+251[79]\d{8}$/.test(f)) return alert('ትክክለኛ የ09... ወይም የ07... ስልክ ቁጥር ያስገቡ!');
-      const localNum = '0' + f.slice(4);
-      const isSafari = f.startsWith('+2517');
-      const ussd = isSafari ? '*706*' + localNum + '#' : '*807*' + localNum + '#';
-      if (window.BiniSecBridge?.dialUssdOrSim) {
-        window.BiniSecBridge.dialUssdOrSim(ussd, isSafari ? 1 : 0);
-           } else {
-        window.location.href = 'tel:' + encodeURIComponent(ussd);
-      }
-    }
+    socket.on('connect', () => { if (myId) socket.emit('register', myId); savedGroups.forEach(g => socket.emit('join-group', g)); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && myId) socket.emit('register', myId); });
   </script>
 </body>
 </html>
-
