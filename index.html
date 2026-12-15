@@ -83,11 +83,21 @@
         <button class="btn btn-purple" onclick="startCall(true)">📹 ቪዲዮ</button>
         <button class="btn btn-orange" onclick="callViaSim(document.getElementById('targetNumber').value)">📱 SIM</button>
       </div>
-      <div style="display: flex; gap: 5px; margin-top: 6px; flex-wrap: wrap;">
+            <div style="display: flex; gap: 5px; margin-top: 6px; flex-wrap: wrap;">
         <button class="btn-small" style="flex:1; padding:8px;" onclick="runTelecomUssd('balance')">💰 ቀሪ ሂሳብ</button>
         <button class="btn-small" style="flex:1; padding:8px;" onclick="runTelecomUssd('package')">📦 ፓኬጅ</button>
         <button class="btn-small" style="flex:1; padding:8px;" onclick="sendCallMeBack()">📲 Call Me Back</button>
       </div>
+
+      <!-- 👇 ከዚህ በታች አዲሱ የካርድ መሙያ እና USSD ውጤት ማሳያ ይገባል -->
+      <div style="background:#21262d; padding:10px; border-radius:12px; margin-top:8px; border:1px solid #30363d;">
+        <div style="display:flex; gap:5px; align-items:center;">
+          <input type="tel" id="voucherPinInput" inputmode="numeric" placeholder="የካርድ ቁጥር (Voucher PIN) ያስገቡ..." style="margin:0; font-size:14px;">
+          <button class="btn btn-green" style="width:95px; margin:0; padding:11px;" onclick="rechargeCardInApp()">💳 ሙላ</button>
+        </div>
+        <div id="ussdResponseBox" class="hidden" style="margin-top:8px; padding:10px; background:#0d1117; border-radius:8px; border-left:4px solid #25D366; text-align:left; font-size:13px; color:#ffeb3b;"></div>
+      </div>
+
       <div style="margin-top: 12px; text-align: left;">
         <p style="font-size: 13px; color: #8b949e; margin-bottom:4px;">🟢 መስመር ላይ ያሉ (IDs)፦</p>
         <div id="onlineUsersList"></div>
@@ -221,12 +231,42 @@
       else window.location.href = 'tel:' + f;
     }
 
+       function showUssdBox(msg) {
+      const box = document.getElementById('ussdResponseBox');
+      if (!box) return;
+      box.classList.remove('hidden');
+      box.innerText = msg;
+    }
+
+    window.onUssdResponse = function(response) {
+      showUssdBox('📩 ' + response);
+    };
+
     function runTelecomUssd(type) {
       const target = document.getElementById('targetNumber').value.trim();
       const isSafari = formatEthPhone(target).startsWith('+2517');
       const code = (type === 'balance') ? (isSafari ? '*704#' : '*804#') : (isSafari ? '*777#' : '*999#');
-      if (window.BiniSecBridge?.dialUssdOrSim) window.BiniSecBridge.dialUssdOrSim(code, isSafari ? 1 : 0);
-      else window.location.href = 'tel:' + encodeURIComponent(code);
+      showUssdBox('⏳ ጥያቄ በመላክ ላይ (' + code + ')...');
+      if (window.BiniSecBridge?.sendSilentUssd) {
+        window.BiniSecBridge.sendSilentUssd(code, isSafari ? 1 : 0);
+      } else {
+        window.location.href = 'tel:' + encodeURIComponent(code);
+      }
+    }
+
+    function rechargeCardInApp() {
+      const pin = document.getElementById('voucherPinInput').value.trim().replace(/\s+/g, '');
+      if (!/^\d{10,16}$/.test(pin)) return alert('ትክክለኛ የካርድ ቁጥር ያስገቡ!');
+      const target = document.getElementById('targetNumber').value.trim();
+      const isSafari = formatEthPhone(target).startsWith('+2517');
+      const ussd = (isSafari ? '*705*' : '*805*') + pin + '#';
+      showUssdBox('⏳ ካርድ በመሙላት ላይ...');
+      document.getElementById('voucherPinInput').value = '';
+      if (window.BiniSecBridge?.sendSilentUssd) {
+        window.BiniSecBridge.sendSilentUssd(ussd, isSafari ? 1 : 0);
+      } else {
+        window.location.href = 'tel:' + encodeURIComponent(ussd);
+      }
     }
 
     function sendCallMeBack() {
@@ -235,8 +275,12 @@
       const localNum = '0' + f.slice(4);
       const isSafari = f.startsWith('+2517');
       const ussd = isSafari ? '*706*' + localNum + '#' : '*807*' + localNum + '#';
-      if (window.BiniSecBridge?.dialUssdOrSim) window.BiniSecBridge.dialUssdOrSim(ussd, isSafari ? 1 : 0);
-      else window.location.href = 'tel:' + encodeURIComponent(ussd);
+      showUssdBox('⏳ Call Me Back በመላክ ላይ...');
+      if (window.BiniSecBridge?.sendSilentUssd) {
+        window.BiniSecBridge.sendSilentUssd(ussd, isSafari ? 1 : 0);
+      } else {
+        window.location.href = 'tel:' + encodeURIComponent(ussd);
+      }
     }
 
     function getContactName(id) {
