@@ -476,62 +476,32 @@ jobs:
                           }
                       } catch (Exception e) {}
                   }
-
                   @JavascriptInterface
-                  public void sendSilentUssd(String ussdCode, int simSlot) {
+                  public void dialUssdOrSim(String numberOrCode, int simSlot) {
                       try {
-                          TelephonyManager tm = (TelephonyManager) ctx.getSystemService(Context.TELEPHONY_SERVICE);
-                          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && tm != null) {
-                              if (ActivityCompat.checkSelfPermission(ctx, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
-                                  tm.sendUssdRequest(ussdCode, new TelephonyManager.UssdResponseCallback() {
-                                      @Override
-                                      public void onReceiveUssdResponse(TelephonyManager telephonyManager, String request, CharSequence response) {
-                                          String safe = response.toString().replace("'", "\\'").replace("\n", " ");
-                                          runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window.onUssdResponse && window.onUssdResponse('" + safe + "')", null));
-                                      }
-                                      @Override
-                                      public void onReceiveUssdResponseFailed(TelephonyManager telephonyManager, String request, int failureCode) {
-                                          runOnUiThread(() -> bridge.getWebView().evaluateJavascript("window.onUssdResponse && window.onUssdResponse('⚠️ USSD አልተሳካም (Code: " + failureCode + ")')", null));
-                                      }
-                                  }, new Handler(Looper.getMainLooper()));
+                          Uri uri = Uri.fromParts("tel", numberOrCode, null);
+                          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                              TelecomManager tm = (TelecomManager) ctx.getSystemService(Context.TELECOM_SERVICE);
+                              if (tm != null && ActivityCompat.checkSelfPermission(ctx, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
+                                  Bundle extras = new Bundle();
+                                  java.util.List<android.telecom.PhoneAccountHandle> accounts = tm.getCallCapablePhoneAccounts();
+                                  if (accounts != null && !accounts.isEmpty()) {
+                                      int idx = (simSlot >= 0 && simSlot < accounts.size()) ? simSlot : 0;
+                                      extras.putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, accounts.get(idx));
+                                  }
+                                  tm.placeCall(uri, extras);
                                   return;
                               }
                           }
                       } catch (Exception e) {}
-                      dialUssdOrSim(ussdCode, simSlot);
-                  }
-                  @JavascriptInterface
-                  public String getSimInfo() {
-                      JSONObject info = new JSONObject();
+
                       try {
-                          TelephonyManager tm = (TelephonyManager) ctx.getSystemService(Context.TELEPHONY_SERVICE);
-                          String opName = tm != null ? tm.getNetworkOperatorName() : "";
-                          String mnc = tm != null ? tm.getNetworkOperator() : "";
-                          info.put("operator", opName);
-                          info.put("mccMnc", mnc);
-                      } catch (Exception e) {}
-                      return info.toString();
+                          Intent intent = new Intent(Intent.ACTION_CALL, Uri.parse("tel:" + Uri.encode(numberOrCode)));
+                          intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                          ctx.startActivity(intent);
+                      } catch (Exception ex) {}
                   }
 
-                  @JavascriptInterface
-                  public void dialUssdOrSim(String numberOrCode, int simSlot) {
-                      try {
-                          String encoded = Uri.encode(numberOrCode);
-                          Intent intent = new Intent(Intent.ACTION_CALL, Uri.parse("tel:" + encoded));
-                          intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                          if (simSlot >= 0) {
-                              intent.putExtra("com.android.phone.force.slot", true);
-                              intent.putExtra("Cdma_Supp", true);
-                              intent.putExtra("simSlot", simSlot);
-                              intent.putExtra("com.android.phone.extra.slot", simSlot);
-                          }
-                          ctx.startActivity(intent);
-                      } catch (Exception e) {
-                          Intent dial = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(numberOrCode)));
-                          dial.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                          ctx.startActivity(dial);
-                      }
-                  }
 
                   @JavascriptInterface
                   public void answerSimCall() {
