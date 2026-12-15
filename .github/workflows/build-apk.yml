@@ -16,6 +16,7 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
+
       - name: Build All-in-One Call, Guard & Antivirus APK
         run: |
           pip install pillow
@@ -81,19 +82,33 @@ jobs:
           EOF
           sed -i 's/^          //' make_icon.py
           python3 make_icon.py
-
+          npm init -y
           npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/push-notifications @capacitor/assets
           npx cap init "Bini Call" "com.bini.call" --web-dir www
 
-          printf '%s\n' '{"appId":"com.bini.call","appName":"Bini Call","webDir":"www","server":{"url":"https://mestewat4.onrender.com","cleartext":true}}' > capacitor.config.json
+          printf '%s\n' '{"appId":"com.bini.call","appName":"Bini Call","webDir":"www","server":{"url":"https://onrender.com","cleartext":true}}' > capacitor.config.json
 
           npx cap add android
           npx capacitor-assets generate --android --iconBackgroundColor '#ffffff'
-          cp google-services.json android/app/
 
-          sed -i 's/dependencies {/dependencies {\n    classpath "com.google.gms:google-services:4.4.0"/' android/build.gradle
-          echo 'apply plugin: "com.google.gms.google-services"' >> android/app/build.gradle
-          sed -i 's/dependencies {/dependencies {\n    implementation "com.google.firebase:firebase-messaging:24.0.0"/' android/app/build.gradle
+          if [ -f "google-services.json" ]; then
+            cp google-services.json android/app/
+          fi
+
+          cat << 'EOF' > patch_gradle.py
+          root_g = open("android/build.gradle").read()
+          if "google-services" not in root_g:
+              root_g = root_g.replace("dependencies {", 'dependencies {\n        classpath "com.google.gms:google-services:4.4.2"', 1)
+              open("android/build.gradle", "w").write(root_g)
+
+          app_g = open("android/app/build.gradle").read()
+          app_g = app_g.replace("dependencies {", 'dependencies {\n    implementation "com.google.firebase:firebase-messaging:24.1.0"', 1)
+          app_g += '\nif (file("google-services.json").exists()) {\n    apply plugin: "com.google.gms.google-services"\n}\n'
+          open("android/app/build.gradle", "w").write(app_g)
+          EOF
+          sed -i 's/^          //' patch_gradle.py
+          python3 patch_gradle.py
+
           cat << 'EOF' > patch_manifest.py
           m = open("android/app/src/main/AndroidManifest.xml").read()
           perms = """    <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -103,6 +118,7 @@ jobs:
               <uses-permission android:name="android.permission.RECORD_AUDIO" />
               <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
               <uses-permission android:name="android.permission.CAMERA" />
+              <uses-permission android:name="android.permission.FLASHLIGHT" />
               <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
               <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
@@ -114,6 +130,7 @@ jobs:
               <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
               <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />"""
           m = m.replace('<uses-permission android:name="android.permission.INTERNET" />', '<uses-permission android:name="android.permission.INTERNET" />\n' + perms)
+          m = m.replace('<activity', '<activity android:showWhenLocked="true" android:turnScreenOn="true"')
           srv = """        <service android:name=".CallWakeService" android:exported="false">
                   <intent-filter>
                       <action android:name="com.google.firebase.MESSAGING_EVENT" />
@@ -126,15 +143,16 @@ jobs:
           EOF
           sed -i 's/^          //' patch_manifest.py
           python3 patch_manifest.py
-
           cat << 'EOF' > android/app/src/main/java/com/bini/call/GuardBackgroundService.java
           package com.bini.call;
+
           import android.app.Notification;
           import android.app.NotificationChannel;
           import android.app.NotificationManager;
           import android.app.PendingIntent;
           import android.app.Service;
           import android.content.Intent;
+          import android.content.pm.ServiceInfo;
           import android.os.Build;
           import android.os.IBinder;
           import android.os.PowerManager;
@@ -142,22 +160,31 @@ jobs:
 
           public class GuardBackgroundService extends Service {
               private PowerManager.WakeLock wakeLock;
+
               @Override
               public int onStartCommand(Intent intent, int flags, int startId) {
                   String channelId = "bini_guard_visible";
                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                       NotificationChannel ch = new NotificationChannel(channelId, "Bini Security & Guard Active", NotificationManager.IMPORTANCE_LOW);
-                      getSystemService(NotificationManager.class).createNotificationChannel(ch);
+                      NotificationManager nm = getSystemService(NotificationManager.class);
+                      if (nm != null) nm.createNotificationChannel(ch);
                   }
                   PendingIntent pi = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
                   Notification notif = new NotificationCompat.Builder(this, channelId)
                       .setContentTitle("Bini Call, Guard & Security Active")
-                      .setContentText("Background protection and call service active")
-                      .setSmallIcon(android.R.mipmap.sym_def_app_icon)
+                      .setContentText("ከጀርባ ጥበቃ እና የጥሪ አገልግሎት ንቁ ነው")
+                      .setSmallIcon(R.mipmap.ic_launcher)
                       .setOngoing(true)
                       .setContentIntent(pi)
                       .build();
-                  startForeground(101, notif);
+
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                      startForeground(101, notif,
+                          ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA |
+                          ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+                  } else {
+                      startForeground(101, notif);
+                  }
 
                   PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
                   if (pm != null && wakeLock == null) {
@@ -166,18 +193,30 @@ jobs:
                   }
                   return START_STICKY;
               }
+
+              @Override
+              public void onDestroy() {
+                  if (wakeLock != null && wakeLock.isHeld()) {
+                      wakeLock.release();
+                  }
+                  super.onDestroy();
+              }
+
               @Override
               public IBinder onBind(Intent intent) { return null; }
           }
           EOF
+          sed -i 's/^          //' android/app/src/main/java/com/bini/call/GuardBackgroundService.java
 
           cat << 'EOF' > android/app/src/main/java/com/bini/call/CallWakeService.java
           package com.bini.call;
+
           import android.app.NotificationChannel;
           import android.app.NotificationManager;
           import android.app.PendingIntent;
           import android.content.Context;
           import android.content.Intent;
+          import android.media.RingtoneManager;
           import android.os.Build;
           import android.os.PowerManager;
           import androidx.core.app.NotificationCompat;
@@ -191,7 +230,7 @@ jobs:
                   Map<String, String> data = remoteMessage.getData();
                   String type = data.get("type");
                   String title = data.get("title") != null ? data.get("title") : "Bini Call";
-                  String body = data.get("body") != null ? data.get("body") : "Incoming...";
+                  String body = data.get("body") != null ? data.get("body") : "📲 ገቢ ጥሪ... (Incoming Call)";
 
                   PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
                   if (pm != null) {
@@ -207,15 +246,17 @@ jobs:
                   NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm != null) {
                       NotificationChannel ch = new NotificationChannel(channelId, "Bini Incoming Calls", NotificationManager.IMPORTANCE_HIGH);
+                      ch.enableVibration(true);
                       nm.createNotificationChannel(ch);
                   }
 
                   NotificationCompat.Builder nb = new NotificationCompat.Builder(this, channelId)
-                      .setSmallIcon(android.R.mipmap.sym_def_app_icon)
+                      .setSmallIcon(R.mipmap.ic_launcher)
                       .setContentTitle(title)
                       .setContentText(body)
                       .setPriority(NotificationCompat.PRIORITY_MAX)
                       .setCategory(NotificationCompat.CATEGORY_CALL)
+                      .setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))
                       .setAutoCancel(true)
                       .setFullScreenIntent(pendingIntent, true)
                       .setContentIntent(pendingIntent);
@@ -227,12 +268,11 @@ jobs:
               }
           }
           EOF
-
+          sed -i 's/^          //' android/app/src/main/java/com/bini/call/CallWakeService.java
           cat << 'EOF' > android/app/src/main/java/com/bini/call/MainActivity.java
           package com.bini.call;
+
           import android.Manifest;
-          import android.app.NotificationChannel;
-          import android.app.NotificationManager;
           import android.content.Context;
           import android.content.Intent;
           import android.content.pm.ApplicationInfo;
@@ -248,14 +288,12 @@ jobs:
           import android.os.Bundle;
           import android.os.Handler;
           import android.os.Looper;
-          import android.os.Vibrator;
           import android.provider.Settings;
           import android.view.WindowManager;
           import android.webkit.JavascriptInterface;
           import android.webkit.PermissionRequest;
           import android.webkit.WebChromeClient;
           import androidx.core.app.ActivityCompat;
-          import androidx.core.app.NotificationCompat;
           import com.getcapacitor.BridgeActivity;
           import org.json.JSONArray;
           import org.json.JSONObject;
@@ -270,48 +308,58 @@ jobs:
               @Override
               public void onCreate(Bundle s) {
                   super.onCreate(s);
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) { setShowWhenLocked(true); setTurnScreenOn(true); }
-                  getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
-                  ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA, Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 101);
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+                      setShowWhenLocked(true);
+                      setTurnScreenOn(true);
+                  }
+                  getWindow().addFlags(
+                      WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON |
+                      WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD |
+                      WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED |
+                      WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                  );
+
+                  ActivityCompat.requestPermissions(this, new String[]{
+                      Manifest.permission.RECORD_AUDIO,
+                      Manifest.permission.CAMERA,
+                      Manifest.permission.POST_NOTIFICATIONS,
+                      Manifest.permission.ACCESS_FINE_LOCATION,
+                      Manifest.permission.ACCESS_COARSE_LOCATION
+                  }, 101);
+
                   Intent srv = new Intent(this, GuardBackgroundService.class);
                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(srv);
                   else startService(srv);
 
-                  setupHardwareSpyMonitor();
+                  setupHardwareMonitor();
+
+                  if (this.bridge != null && this.bridge.getWebView() != null) {
+                      this.bridge.getWebView().addJavascriptInterface(new BiniNativeBridge(this), "BiniAndroid");
+                      this.bridge.getWebView().setWebChromeClient(new WebChromeClient() {
+                          @Override
+                          public void onPermissionRequest(final PermissionRequest request) {
+                              runOnUiThread(() -> request.grant(request.getResources()));
+                          }
+                      });
+                  }
               }
 
-              private void triggerSpyAlert(String title, String msg) {
-                  try {
-                      Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
-                      if (v != null) v.vibrate(600);
-                      String chId = "bini_spy_alert";
-                      NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm != null) {
-                          nm.createNotificationChannel(new NotificationChannel(chId, "Bini Spy Alerts", NotificationManager.IMPORTANCE_HIGH));
-                      }
-                      NotificationCompat.Builder nb = new NotificationCompat.Builder(this, chId)
-                          .setSmallIcon(android.R.drawable.ic_dialog_alert)
-                          .setContentTitle(title)
-                          .setContentText(msg)
-                          .setPriority(NotificationCompat.PRIORITY_MAX)
-                          .setAutoCancel(true);
-                      if (nm != null) nm.notify((int)(System.currentTimeMillis() % 10000), nb.build());
-                  } catch (Exception e) {}
-              }
-
-              private void setupHardwareSpyMonitor() {
+              private void setupHardwareMonitor() {
                   try {
                       CameraManager cm = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
                       if (cm != null) {
                           cm.registerAvailabilityCallback(new CameraManager.AvailabilityCallback() {
                               @Override
                               public void onCameraUnavailable(String cameraId) {
-                                  String camLabel = "0".equals(cameraId) ? "የኋላ ካሜራ (Back)" : "የፊት ካሜራ (Front)";
-                                  lastCamEvent = "🚨 ማስጠንቀቂያ: " + camLabel + " አሁን ስራ ላይ ውሏል!";
-                                  triggerSpyAlert("🚨 የካሜራ ማንቂያ (Camera Active)", camLabel + " በአንድ አፕ ተከፍቷል!");
+                                  lastCamEvent = "⚠️ ማስጠንቀቂያ፡ ካሜራ ID " + cameraId + " አሁን ስራ ላይ ነው!";
+                              }
+                              @Override
+                              public void onCameraAvailable(String cameraId) {
+                                  lastCamEvent = "ንጹህ (ካሜራ ID " + cameraId + " ነጻ ነው)";
                               }
                           }, new Handler(Looper.getMainLooper()));
                       }
+
                       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                           AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
                           if (am != null) {
@@ -319,8 +367,9 @@ jobs:
                                   @Override
                                   public void onRecordingConfigChanged(List<AudioRecordingConfiguration> configs) {
                                       if (configs != null && !configs.isEmpty()) {
-                                          lastMicEvent = "🚨 ማስጠንቀቂያ: ማይክሮፎን ድምጽ እየቀዳ ነው!";
-                                          triggerSpyAlert("🚨 የማይክሮፎን ማንቂያ (Mic Recording)", "ስልክዎ ድምጽ እየቀዳ ነው!");
+                                          lastMicEvent = "⚠️ ማስጠንቀቂያ፡ ማይክሮፎን በሌላ አፕ እየተቀዳ ነው (" + configs.size() + " active)!";
+                                      } else {
+                                          lastMicEvent = "ንጹህ (ምንም ድብቅ ማይክሮፎን አልተከፈተም)";
                                       }
                                   }
                               }, new Handler(Looper.getMainLooper()));
@@ -329,41 +378,49 @@ jobs:
                   } catch (Exception e) {}
               }
 
-              @Override
-              public void onStart() {
-                  super.onStart();
-                  if (this.bridge != null && this.bridge.getWebView() != null) {
-                      this.bridge.getWebView().addJavascriptInterface(new SecurityBridge(this), "BiniSecBridge");
-                      this.bridge.getWebView().setWebChromeClient(new WebChromeClient() {
-                          @Override public void onPermissionRequest(final PermissionRequest r) { r.grant(r.getResources()); }
-                      });
-                  }
-              }
-
-              public class SecurityBridge {
+              public class BiniNativeBridge {
                   Context ctx;
-                  SecurityBridge(Context c) { this.ctx = c; }
+                  BiniNativeBridge(Context c) { this.ctx = c; }
 
                   @JavascriptInterface
-                  public String getLiveHardwareStatus() {
+                  public String getHardwareStatus() {
                       JSONObject o = new JSONObject();
                       try {
-                          o.put("cam", lastCamEvent);
+                          o.put("camera", lastCamEvent);
                           o.put("mic", lastMicEvent);
                       } catch (Exception e) {}
                       return o.toString();
                   }
 
                   @JavascriptInterface
-                  public void uninstallApp(String pkgName) {
-                      try {
-                          Intent intent = new Intent(Intent.ACTION_DELETE);
-                          intent.setData(Uri.parse("package:" + pkgName));
-                          intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                          ctx.startActivity(intent);
-                      } catch (Exception e) {}
+                  public void stopGuardService() {
+                      ctx.stopService(new Intent(ctx, GuardBackgroundService.class));
                   }
 
+                  @JavascriptInterface
+                  public void startGuardService() {
+                      Intent srv = new Intent(ctx, GuardBackgroundService.class);
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ctx.startForegroundService(srv);
+                      else ctx.startService(srv);
+                  }
+
+                  @JavascriptInterface
+                  public void uninstallApp(String packageName) {
+                      Intent intent = new Intent(Intent.ACTION_DELETE);
+                      intent.setData(Uri.parse("package:" + packageName));
+                      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                      ctx.startActivity(intent);
+                  }
+
+                  @JavascriptInterface
+                  public void toggleFlash(boolean state) {
+                      try {
+                          CameraManager cm = (CameraManager) ctx.getSystemService(Context.CAMERA_SERVICE);
+                          if (cm != null && cm.getCameraIdList().length > 0) {
+                              cm.setTorchMode(cm.getCameraIdList()[0], state);
+                          }
+                      } catch (Exception e) {}
+                  }
                   @JavascriptInterface
                   public String scanDevice() {
                       JSONObject res = new JSONObject();
@@ -450,22 +507,25 @@ jobs:
                                   arr.put(o);
                               }
                           }
+                      } catch (SecurityException se) {
                       } catch (Exception e) {}
                       return arr.toString();
                   }
               }
           }
           EOF
+          sed -i 's/^          //' android/app/src/main/java/com/bini/call/MainActivity.java
 
           npx cap sync android
+
       - name: Build APK
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: BiniCall-Native-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
-
