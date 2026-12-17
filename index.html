@@ -9,7 +9,8 @@
   <style>
     body { font-family: sans-serif; background: #0d1117; color: white; text-align: center; margin: 0; padding: 10px 10px 80px 10px; }
     .box { max-width: 420px; margin: auto; background: #161b22; padding: 18px; border-radius: 20px; min-height: 78vh; }
-    input { width: 92%; padding: 12px; margin: 6px 0; border-radius: 10px; border: 1px solid #30363d; background: #0d1117; color: white; font-size: 16px; text-align: center; }
+    input, select { padding: 12px; margin: 6px 0; border-radius: 10px; border: 1px solid #30363d; background: #0d1117; color: white; font-size: 16px; }
+    input { width: 92%; text-align: center; }
     .btn { width: 95%; padding: 12px; margin: 6px 0; border-radius: 12px; border: none; font-size: 14px; cursor: pointer; font-weight: bold; }
     .btn-green { background: #25D366; color: white; }
     .btn-blue { background: #0088cc; color: white; }
@@ -44,14 +45,13 @@
   </style>
 </head>
 <body>
-  <div id="pinLockOverlay" class="box hidden" style="position:fixed; inset:0; z-index:999; margin:auto; display:flex; flex-direction:column; justify-content:center;">
+  <div id="pinLockOverlay" class="box hidden" style="position:fixed; inset:0; z-index:999; margin:auto; flex-direction:column; justify-content:center;">
     <div class="avatar">🔒</div>
     <h2 style="color:#25D366;">Bini Call ተቆልፏል</h2>
     <p style="color:#8b949e; font-size:13px;">ለመግባት ባለ 4-አሃዝ የሚስጥር ቁጥር (PIN) ያስገቡ፦</p>
     <input type="password" id="unlockPinInput" maxlength="4" inputmode="numeric" placeholder="****">
     <button class="btn btn-green" onclick="checkAppPin()">🔓 ክፈት (Unlock)</button>
   </div>
-
   <div class="box" id="mainAppBox">
     <div id="topBar" style="background: #21262d; padding: 10px; border-radius: 12px; font-size: 14px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center;">
       <span>🟢 ID: <strong id="displayMyNumber" style="color: #25D366; font-size: 17px;">....</strong></span>
@@ -83,13 +83,15 @@
         <button class="btn btn-purple" onclick="startCall(true)">📹 ቪዲዮ</button>
         <button class="btn btn-orange" onclick="callViaSim(document.getElementById('targetNumber').value)">📱 SIM</button>
       </div>
-            <div style="display: flex; gap: 5px; margin-top: 6px; flex-wrap: wrap;">
+      <div style="display: flex; gap: 5px; margin-top: 6px; align-items:center; flex-wrap:wrap;">
+        <select id="activeSimSelect" style="padding:7px; font-size:12px; color:#25D366; font-weight:bold; margin:0;">
+          <option value="0">SIM 1 (Ethio)</option>
+          <option value="1">SIM 2 (Safari)</option>
+        </select>
         <button class="btn-small" style="flex:1; padding:8px;" onclick="runTelecomUssd('balance')">💰 ቀሪ ሂሳብ</button>
         <button class="btn-small" style="flex:1; padding:8px;" onclick="runTelecomUssd('package')">📦 ፓኬጅ</button>
         <button class="btn-small" style="flex:1; padding:8px;" onclick="sendCallMeBack()">📲 Call Me Back</button>
       </div>
-
-      <!-- 👇 ከዚህ በታች አዲሱ የካርድ መሙያ እና USSD ውጤት ማሳያ ይገባል -->
       <div style="background:#21262d; padding:10px; border-radius:12px; margin-top:8px; border:1px solid #30363d;">
         <div style="display:flex; gap:5px; align-items:center;">
           <input type="tel" id="voucherPinInput" inputmode="numeric" placeholder="የካርድ ቁጥር (Voucher PIN) ያስገቡ..." style="margin:0; font-size:14px;">
@@ -97,17 +99,20 @@
         </div>
         <div id="ussdResponseBox" class="hidden" style="margin-top:8px; padding:10px; background:#0d1117; border-radius:8px; border-left:4px solid #25D366; text-align:left; font-size:13px; color:#ffeb3b;"></div>
       </div>
-
       <div style="margin-top: 12px; text-align: left;">
         <p style="font-size: 13px; color: #8b949e; margin-bottom:4px;">🟢 መስመር ላይ ያሉ (IDs)፦</p>
         <div id="onlineUsersList"></div>
         <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px;">
-          <p style="font-size: 13px; color: #8b949e; margin:0;">📋 የጥሪ መዝገብ (Call History)፦</p>
-          <button class="btn-small" onclick="clearCallLogs()">🗑️ አጽዳ</button>
+          <p style="font-size: 13px; color: #8b949e; margin:0;">📋 የጥሪ እና Missed Call መዝገብ፦</p>
+          <div>
+            <button class="btn-small" onclick="syncPhoneCallLogs(true)">🔄 አምጣ</button>
+            <button class="btn-small" onclick="clearCallLogs()">🗑️</button>
+          </div>
         </div>
         <div id="callLogsList"></div>
       </div>
     </div>
+
     <div id="tabContacts" class="hidden">
       <h3 style="margin:5px 0 10px 0; color:#25D366;">👥 እውቂያዎች (Contacts)</h3>
       <div style="background:#21262d; padding:10px; border-radius:12px; margin-bottom:12px;">
@@ -118,7 +123,6 @@
       </div>
       <div id="savedContactsList"></div>
     </div>
-
     <div id="tabGuard" class="hidden">
       <h3 style="margin:5px 0 10px 0; color:#25D366;">🛡️ የቤተሰብ ደህንነት (Guard)</h3>
       <div id="guardSetupBox">
@@ -207,13 +211,14 @@
   </div>
   <script src="/socket.io/socket.io.js"></script>
   <script>
-    const socket = io('https://mestewat4.onrender.com', { transports: ['websocket', 'polling'] });
+    const socket = io('https://onrender.com', { transports: ['websocket', 'polling'] });
     let localStream, peerConnection, myId = localStorage.getItem('bini_auto_id') || '', currentPeerId = '';
     let timerInterval, seconds = 0, isMuted = false, isCamOff = false, isVideoCall = false, isSpeakerOn = true, candidateQueue = [];
     let onlineSet = new Set(), contacts = JSON.parse(localStorage.getItem('bini_contacts') || '[]'), chatHistory = JSON.parse(localStorage.getItem('bini_chats') || '{}');
     let savedGroups = JSON.parse(localStorage.getItem('bini_groups') || '[]'), callLogs = JSON.parse(localStorage.getItem('bini_call_logs') || '[]');
     let isChildGuard = localStorage.getItem('bini_child_guard') === '1', guardFacing = 'environment', guardFlash = false, guardViewerId = '';
     let mediaRecorder = null, audioChunks = [], isRecordingVoice = false;
+
     function formatEthPhone(raw) {
       let c = String(raw || '').trim().replace(/[\s\-()]/g, '');
       if (c.startsWith('09') && c.length === 10) return '+251' + c.slice(1);
@@ -221,6 +226,11 @@
       if (c.startsWith('9') && c.length === 9) return '+251' + c;
       if (c.startsWith('7') && c.length === 9) return '+251' + c;
       return c;
+    }
+
+    function getSelectedSim() {
+      const sel = document.getElementById('activeSimSelect');
+      return sel ? parseInt(sel.value, 10) : 0;
     }
 
     function callViaSim(p) {
@@ -231,56 +241,45 @@
       else window.location.href = 'tel:' + f;
     }
 
-       function showUssdBox(msg) {
+    function showUssdBox(msg) {
       const box = document.getElementById('ussdResponseBox');
       if (!box) return;
       box.classList.remove('hidden');
       box.innerText = msg;
     }
-
-    window.onUssdResponse = function(response) {
-      showUssdBox('📩 ' + response);
-    };
+    window.onUssdResponse = function(response) { showUssdBox('📩 ' + response); };
 
     function runTelecomUssd(type) {
-      const target = document.getElementById('targetNumber').value.trim();
-      const isSafari = formatEthPhone(target).startsWith('+2517');
+      const simSlot = getSelectedSim();
+      const isSafari = (simSlot === 1);
       const code = (type === 'balance') ? (isSafari ? '*704#' : '*804#') : (isSafari ? '*777#' : '*999#');
       showUssdBox('⏳ ጥያቄ በመላክ ላይ (' + code + ')...');
-      if (window.BiniSecBridge?.sendSilentUssd) {
-        window.BiniSecBridge.sendSilentUssd(code, isSafari ? 1 : 0);
-      } else {
-        window.location.href = 'tel:' + encodeURIComponent(code);
-      }
+      if (window.BiniSecBridge?.sendSilentUssd) window.BiniSecBridge.sendSilentUssd(code, simSlot);
+      else window.location.href = 'tel:' + encodeURIComponent(code);
     }
 
     function rechargeCardInApp() {
       const pin = document.getElementById('voucherPinInput').value.trim().replace(/\s+/g, '');
       if (!/^\d{10,16}$/.test(pin)) return alert('ትክክለኛ የካርድ ቁጥር ያስገቡ!');
-      const target = document.getElementById('targetNumber').value.trim();
-      const isSafari = formatEthPhone(target).startsWith('+2517');
+      const simSlot = getSelectedSim();
+      const isSafari = (simSlot === 1);
       const ussd = (isSafari ? '*705*' : '*805*') + pin + '#';
       showUssdBox('⏳ ካርድ በመሙላት ላይ...');
       document.getElementById('voucherPinInput').value = '';
-      if (window.BiniSecBridge?.sendSilentUssd) {
-        window.BiniSecBridge.sendSilentUssd(ussd, isSafari ? 1 : 0);
-      } else {
-        window.location.href = 'tel:' + encodeURIComponent(ussd);
-      }
+      if (window.BiniSecBridge?.sendSilentUssd) window.BiniSecBridge.sendSilentUssd(ussd, simSlot);
+      else window.location.href = 'tel:' + encodeURIComponent(ussd);
     }
 
     function sendCallMeBack() {
       const f = formatEthPhone(document.getElementById('targetNumber').value);
-      if (!/^\+251[79]\d{8}$/.test(f)) return alert('ትክክለኛ የ09... ወይም የ07... ስልክ ቁጥር ያስገቡ!');
+      if (!/^\+251[79]\d{8}$/.test(f)) return alert('መጀመሪያ ከላይ የ09... ወይም የ07... ስልክ ቁጥር ያስገቡ!');
       const localNum = '0' + f.slice(4);
-      const isSafari = f.startsWith('+2517');
+      const simSlot = getSelectedSim();
+      const isSafari = (simSlot === 1);
       const ussd = isSafari ? '*706*' + localNum + '#' : '*807*' + localNum + '#';
       showUssdBox('⏳ Call Me Back በመላክ ላይ...');
-      if (window.BiniSecBridge?.sendSilentUssd) {
-        window.BiniSecBridge.sendSilentUssd(ussd, isSafari ? 1 : 0);
-      } else {
-        window.location.href = 'tel:' + encodeURIComponent(ussd);
-      }
+      if (window.BiniSecBridge?.sendSilentUssd) window.BiniSecBridge.sendSilentUssd(ussd, simSlot);
+      else window.location.href = 'tel:' + encodeURIComponent(ussd);
     }
 
     function getContactName(id) {
@@ -328,7 +327,6 @@
         list.appendChild(div);
       });
     }
-
     function syncPhoneContacts() {
       if (!window.BiniSecBridge?.getPhoneContacts) return alert('ይህ አገልግሎት የሚሰራው APK ከተጫነ በኋላ ነው።');
       try {
@@ -407,11 +405,10 @@
       pushChatMsg(currentPeerId, { msgId, me: true, status: 'sent', msgType: 'text', text });
       emitChatOrGroup(msgId, 'text', null, text); inp.value = '';
     }
-
     function shareChatLocation() {
       if (!navigator.geolocation) return alert('GPS አይደገፍም!');
       navigator.geolocation.getCurrentPosition((pos) => {
-        const mapUrl = 'https://' + 'https://google.com' + pos.coords.latitude + ',' + pos.coords.longitude;
+        const mapUrl = 'https://google.com' + pos.coords.latitude + ',' + pos.coords.longitude;
         const msgId = 'm_' + Date.now();
         pushChatMsg(currentPeerId, { msgId, me: true, status: 'sent', msgType: 'location', mediaData: mapUrl, text: '📍 ያለሁበት ቦታ (Google Maps)' });
         emitChatOrGroup(msgId, 'location', mapUrl, '📍 ያለሁበት ቦታ (Google Maps)');
@@ -562,31 +559,61 @@
       document.getElementById('guardSetupBox').classList.remove('hidden');
     }
     function sendGuardCmd(command) { if (guardViewerId) socket.emit('guard-command', { to: guardViewerId, command }); }
-
     function addCallLog(peerId, type, isVideo) {
       const now = new Date();
       const timeStr = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
       callLogs.unshift({ peerId, type, isVideo: !!isVideo, time: timeStr });
-      if (callLogs.length > 25) callLogs.pop();
+      if (callLogs.length > 50) callLogs.pop();
       localStorage.setItem('bini_call_logs', JSON.stringify(callLogs));
       renderCallLogs();
     }
     function clearCallLogs() { callLogs = []; localStorage.removeItem('bini_call_logs'); renderCallLogs(); }
+
+    function syncPhoneCallLogs(showAlert) {
+      if (!window.BiniSecBridge?.getPhoneCallLogs) {
+        if (showAlert) alert('ይህ አገልግሎት የሚሰራው APK ከተጫነ በኋላ ነው።');
+        return;
+      }
+      try {
+        const nativeLogs = JSON.parse(window.BiniSecBridge.getPhoneCallLogs());
+        let added = 0;
+        nativeLogs.forEach(item => {
+          const cleanP = formatEthPhone(item.phone);
+          const d = new Date(item.dateMs);
+          const timeStr = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+          if (!callLogs.some(x => x.peerId === cleanP && x.time === timeStr && x.type === item.type)) {
+            callLogs.push({ peerId: cleanP, type: item.type, isVideo: false, time: timeStr, rawName: item.name });
+            added++;
+          }
+        });
+        callLogs = callLogs.slice(0, 50);
+        localStorage.setItem('bini_call_logs', JSON.stringify(callLogs));
+        renderCallLogs();
+        if (showAlert) alert('✅ ' + added + ' የስልክ ጥሪ እና Missed Call መዝገቦች ገብተዋል!');
+      } catch (e) {}
+    }
+
     function renderCallLogs() {
       const box = document.getElementById('callLogsList'); if (!box) return;
       box.innerHTML = callLogs.length ? '' : '<p style="color:#8b949e; font-size:12px;">ገና የተመዘገበ ጥሪ የለም</p>';
       callLogs.forEach(l => {
-        const icon = l.type === 'OUT' ? '↗️' : l.type === 'IN' ? '↙️' : '❌';
+        const icon = l.type === 'OUT' ? '↗️' : l.type === 'IN' ? '↙️' : '❌ Missed';
+        const isPhone = /^\+251/.test(l.peerId);
+        const label = l.rawName ? (l.rawName + ' (' + l.peerId + ')') : getContactName(l.peerId);
         const div = document.createElement('div'); div.className = 'card';
-        div.innerHTML = '<div><strong>' + icon + ' ' + getContactName(l.peerId) + '</strong><br><small style="color:#8b949e;">' + (l.isVideo ? '📹' : '📞') + ' • ' + l.time + '</small></div>' +
-          '<button class="icon-btn" style="background:#25D366;" onclick="currentPeerId=\'' + l.peerId + '\'; startCall(' + l.isVideo + ')">📞</button>';
+        const callBtn = isPhone
+          ? '<button class="icon-btn" style="background:#ff9800; color:#000;" onclick="callViaSim(\'' + l.peerId + '\')">📱</button>'
+          : '<button class="icon-btn" style="background:#25D366;" onclick="currentPeerId=\'' + l.peerId + '\'; startCall(' + l.isVideo + ')">📞</button>';
+        div.innerHTML = '<div><strong style="' + (l.type === 'MISSED' ? 'color:#e53935;' : '') + '">' + icon + ' ' + label + '</strong><br><small style="color:#8b949e;">' + (l.isVideo ? '📹' : '📞') + ' • ' + l.time + '</small></div>' + callBtn;
         box.appendChild(div);
       });
     }
+
     function checkAppPin() {
       const entered = document.getElementById('unlockPinInput').value.trim();
       if (entered === localStorage.getItem('bini_app_pin')) {
         document.getElementById('pinLockOverlay').classList.add('hidden');
+        document.getElementById('pinLockOverlay').style.display = 'none';
         document.getElementById('mainAppBox').classList.remove('hidden');
         document.getElementById('bottomNav').classList.remove('hidden');
         document.getElementById('unlockPinInput').value = '';
@@ -634,7 +661,6 @@
       });
       if (!document.getElementById('tabContacts').classList.contains('hidden')) renderContacts();
     });
-
     let toneCtx = null, toneTimer = null, ringTimeout = null, callFacing = 'user', wasCallConnected = false;
     function startRingtone(isInc) {
       stopRingtone();
@@ -769,7 +795,6 @@
       if (peerConnection && peerConnection.remoteDescription) await peerConnection.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
       else candidateQueue.push(candidate);
     });
-
     function toggleMute() { if (!localStream) return; isMuted = !isMuted; localStream.getAudioTracks().forEach(t => t.enabled = !isMuted); document.getElementById('muteBtn').classList.toggle('muted-active', isMuted); document.getElementById('muteLabel').innerText = isMuted ? 'Unmute' : 'Mute'; }
     function toggleSpeaker() { isSpeakerOn = !isSpeakerOn; const a = document.getElementById('remoteAudio'); if (a) a.volume = isSpeakerOn ? 1.0 : 0.3; const rv = document.getElementById('remoteVideo'); if (rv) rv.volume = isSpeakerOn ? 1.0 : 0.3; document.getElementById('speakerBtn').classList.toggle('muted-active', isSpeakerOn); document.getElementById('speakerLabel').innerText = isSpeakerOn ? 'Speaker' : 'Low Vol'; }
     function toggleCamera() { if (!localStream) return; isCamOff = !isCamOff; localStream.getVideoTracks().forEach(t => t.enabled = !isCamOff); document.getElementById('camBtn').classList.toggle('muted-active', isCamOff); document.getElementById('camLabel').innerText = isCamOff ? 'Cam On' : 'Cam Off'; }
@@ -793,7 +818,9 @@
     (function initAll() {
       const savedPin = localStorage.getItem('bini_app_pin');
       if (savedPin && /^\d{4}$/.test(savedPin)) {
-        document.getElementById('pinLockOverlay').classList.remove('hidden');
+        const pinOv = document.getElementById('pinLockOverlay');
+        pinOv.classList.remove('hidden');
+        pinOv.style.display = 'flex';
         document.getElementById('mainAppBox').classList.add('hidden');
         document.getElementById('bottomNav').classList.add('hidden');
       }
@@ -805,6 +832,7 @@
       socket.emit('register', myId);
       savedGroups.forEach(g => socket.emit('join-group', g));
       renderCallLogs();
+      syncPhoneCallLogs(false);
       if (isChildGuard) enableChildGuard();
       if (window.Capacitor?.Plugins?.PushNotifications) {
         const Push = window.Capacitor.Plugins.PushNotifications;
@@ -815,7 +843,7 @@
     })();
 
     socket.on('connect', () => { if (myId) socket.emit('register', myId); savedGroups.forEach(g => socket.emit('join-group', g)); });
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && myId) socket.emit('register', myId); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && myId) { socket.emit('register', myId); syncPhoneCallLogs(false); } });
   </script>
   <script>
     let isNativeSimCall = false;
@@ -834,7 +862,7 @@
         setupCallUI(false);
         if (state === 4) startTimer();
       } else if (state === 7) {
-        if (isNativeSimCall) { isNativeSimCall = false; resetCall(); }
+        if (isNativeSimCall) { isNativeSimCall = false; resetCall(); syncPhoneCallLogs(false); }
       }
     };
     const _origAccept = acceptCall;
