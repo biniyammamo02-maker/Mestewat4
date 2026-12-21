@@ -1262,6 +1262,24 @@ const BINI_SERVER = 'https://mestewat4.onrender.com';
   setInterval(mountMyPhoneLinkBar, 1500);
 })();
 </script>
+<script>
+(function() {
+  // ከስልኩ መደበኛ መደወያ (System Dialer / Contacts) ቁጥር ተመርጦ Bini Call ሲከፈት
+  function checkIncomingDialIntent() {
+    const params = new URLSearchParams(window.location.search);
+    const dialNum = params.get('dial') || params.get('tel');
+    if (dialNum) {
+      const clean = dialNum.replace(/^tel:/i, '').trim();
+      const inp = document.getElementById('targetNumber');
+      if (inp) inp.value = clean;
+      if (typeof window.startCall === 'function') {
+        window.startCall(false);
+      }
+    }
+  }
+  setTimeout(checkIncomingDialIntent, 800);
+})();
+</script>
 
 </body>
 </html>
