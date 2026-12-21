@@ -3,6 +3,7 @@ const http = require('http');
 const https = require('https');
 const { Server } = require('socket.io');
 const path = require('path');
+const fs = require('fs');
 
 let admin = null;
 try { admin = require('firebase-admin'); } catch (e) {}
@@ -18,6 +19,9 @@ const io = new Server(server, {
 
 app.use(express.json({ limit: '10mb' }));
 app.use((req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   next();
 });
@@ -58,6 +62,98 @@ const fcmTokens = new Map();
 const allRegisteredIds = new Set();
 const pendingCalls = new Map();
 const pendingGuards = new Map();
+
+// ================= 💳 BINI CALL BILLING & MINUTE COUNTER =================
+const DB_FILE = path.join(__dirname, 'bini_minutes_db.json');
+let billingDb = { users: {}, payments: [] };
+try {
+  if (fs.existsSync(DB_FILE)) {
+    billingDb = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+  }
+} catch (e) {}
+
+function saveBillingDb() {
+  try { fs.writeFileSync(DB_FILE, JSON.stringify(billingDb, null, 2)); } catch (e) {}
+}
+
+function getUserAccount(userId) {
+  const id = String(userId || '').trim();
+  if (!billingDb.users[id]) {
+    // አዲስ ተጠቃሚ ሲገባ 2.0 ነፃ የሙከራ ደቂቃ ይሰጠዋል
+    billingDb.users[id] = { userId: id, minutes: 2.0, totalPaidEtb: 0 };
+    saveBillingDb();
+  }
+  return billingDb.users[id];
+}
+
+app.get('/api/minutes/:userId', (req, res) => {
+  const acc = getUserAccount(req.params.userId);
+  res.json({ success: true, userId: acc.userId, minutes: acc.minutes });
+});
+
+app.post('/api/topup-request', (req, res) => {
+  const { userId, amountEtb, method, senderPhone, screenshot } = req.body;
+  const cleanId = String(userId || '').trim();
+  const amt = Number(amountEtb || 0);
+  if (!cleanId || amt < 10) {
+    return res.json({ success: false, message: '⚠️ ዝቅተኛው ክፍያ 10 ብር ነው!' });
+  }
+
+  // ዋጋ: 1 ብር = 2 ደቂቃ (ለምሳሌ 25 ብር = 50 ደቂቃ)
+  const minutesToCredit = parseFloat((amt * 2).toFixed(2));
+  const reqItem = {
+    id: 'PAY-' + Date.now(),
+    userId: cleanId,
+    amountEtb: amt,
+    minutes: minutesToCredit,
+    method: method || 'Telebirr',
+    senderPhone: senderPhone || '-',
+    screenshot: screenshot || '',
+    status: 'Pending',
+    date: new Date().toLocaleString()
+  };
+
+  billingDb.payments.unshift(reqItem);
+  saveBillingDb();
+  res.json({ success: true, message: '✅ የክፍያ ደረሰኝዎ ተልኳል! አድሚኑ ሲያጸድቀው ደቂቃዎ ይገባል።', paymentId: reqItem.id });
+});
+
+app.get('/api/admin/payments', (req, res) => {
+  res.json({ success: true, payments: billingDb.payments.slice(0, 50) });
+});
+
+app.post('/api/admin/approve-payment', (req, res) => {
+  const { paymentId, userId, customMinutes } = req.body;
+  if (paymentId) {
+    const pay = billingDb.payments.find(p => p.id === paymentId);
+    if (!pay || pay.status === 'Approved') return res.json({ success: false, message: 'አልተገኘም ወይም ቀድሞ ጸድቋል' });
+    pay.status = 'Approved';
+    const acc = getUserAccount(pay.userId);
+    acc.minutes = parseFloat((acc.minutes + pay.minutes).toFixed(2));
+    acc.totalPaidEtb += pay.amountEtb;
+    saveBillingDb();
+    io.to(pay.userId).emit('minutes-updated', { minutes: acc.minutes, added: pay.minutes });
+    return res.json({ success: true, minutes: acc.minutes });
+  }
+  if (userId && customMinutes) {
+    const acc = getUserAccount(userId);
+    acc.minutes = parseFloat((acc.minutes + Number(customMinutes)).toFixed(2));
+    saveBillingDb();
+    io.to(String(userId).trim()).emit('minutes-updated', { minutes: acc.minutes, added: Number(customMinutes) });
+    return res.json({ success: true, minutes: acc.minutes });
+  }
+  res.json({ success: false });
+});
+
+const activeCallTimers = new Map();
+function stopCallBillingTimer(callerId) {
+  const clean = String(callerId || '').trim();
+  if (activeCallTimers.has(clean)) {
+    clearInterval(activeCallTimers.get(clean));
+    activeCallTimers.delete(clean);
+  }
+}
+// =========================================================================
 
 function generateUnique4DigitId() {
   let id, tries = 0;
@@ -113,6 +209,9 @@ io.on('connection', (socket) => {
     activeSockets.set(cleanId, socket.id);
     broadcastContacts();
 
+    const acc = getUserAccount(cleanId);
+    socket.emit('minutes-updated', { minutes: acc.minutes });
+
     if (pendingCalls.has(cleanId)) {
       const callInfo = pendingCalls.get(cleanId);
       if (Date.now() - callInfo.time < 35000) {
@@ -159,6 +258,13 @@ io.on('connection', (socket) => {
   socket.on('call-request', async ({ to, from, isVideo }) => {
     const cleanTo = String(to).trim();
     const cleanFrom = String(from).trim();
+
+    const callerAcc = getUserAccount(cleanFrom);
+    if (callerAcc.minutes <= 0) {
+      socket.emit('insufficient-minutes', { message: '⚠️ ቀሪ ደቂቃ የሎትም! እባክዎ መጀመሪያ ፓኬጅ ይሙሉ።' });
+      return;
+    }
+
     if (activeSockets.has(cleanTo) || fcmTokens.has(cleanTo)) {
       pendingCalls.set(cleanTo, { from: cleanFrom, isVideo: !!isVideo, time: Date.now() });
       if (activeSockets.has(cleanTo)) {
@@ -194,10 +300,42 @@ io.on('connection', (socket) => {
   socket.on('guard-command', ({ to, command }) => io.to(String(to).trim()).emit('guard-command', command));
 
   socket.on('ringing-ack', ({ to }) => io.to(String(to).trim()).emit('call-status-update', '🔔 እየጠራ ነው (Ringing)...'));
+
   socket.on('call-accepted', ({ to, from, isVideo }) => {
-    pendingCalls.delete(String(from).trim());
-    io.to(String(to).trim()).emit('call-accepted', { from, isVideo });
+    const callerId = String(to).trim();
+    const receiverId = String(from).trim();
+    pendingCalls.delete(receiverId);
+    io.to(callerId).emit('call-accepted', { from: receiverId, isVideo });
+
+    // ጥሪው ሲነሳ በየ 6 ሰከንዱ 0.1 ደቂቃ (ቪዲዮ ከሆነ 0.2 ደቂቃ) ይቀንሳል
+    stopCallBillingTimer(callerId);
+    const ratePerTick = isVideo ? 0.2 : 0.1;
+
+    const timer = setInterval(() => {
+      const acc = getUserAccount(callerId);
+      if (acc.minutes <= 0) {
+        stopCallBillingTimer(callerId);
+        io.to(callerId).emit('call-ended');
+        io.to(receiverId).emit('call-ended');
+        io.to(callerId).emit('insufficient-minutes', { message: '⚠️ ደቂቃዎ ስላለቀ ጥሪው ተቋርጧል!' });
+        return;
+      }
+
+      acc.minutes = Math.max(0, parseFloat((acc.minutes - ratePerTick).toFixed(2)));
+      saveBillingDb();
+      io.to(callerId).emit('minutes-updated', { minutes: acc.minutes });
+
+      if (acc.minutes <= 0) {
+        stopCallBillingTimer(callerId);
+        io.to(callerId).emit('call-ended');
+        io.to(receiverId).emit('call-ended');
+        io.to(callerId).emit('insufficient-minutes', { message: '⚠️ ደቂቃዎ ስላለቀ ጥሪው ተቋርጧል!' });
+      }
+    }, 6000);
+
+    activeCallTimers.set(callerId, timer);
   });
+
   socket.on('webrtc-offer', ({ to, from, offer, isVideo, isGuard }) => io.to(String(to).trim()).emit('webrtc-offer', { from, offer, isVideo, isGuard }));
   socket.on('webrtc-answer', ({ to, answer, isGuard }) => io.to(String(to).trim()).emit('webrtc-answer', { answer, isGuard }));
   socket.on('ice-candidate', ({ to, candidate, isGuard }) => io.to(String(to).trim()).emit('ice-candidate', { candidate, isGuard }));
@@ -205,12 +343,17 @@ io.on('connection', (socket) => {
   socket.on('end-call', ({ to }) => {
     const cleanTo = String(to).trim();
     pendingCalls.delete(cleanTo);
-    if (socket.userId) pendingCalls.delete(socket.userId);
+    stopCallBillingTimer(cleanTo);
+    if (socket.userId) {
+      pendingCalls.delete(socket.userId);
+      stopCallBillingTimer(socket.userId);
+    }
     io.to(cleanTo).emit('call-ended');
   });
 
   socket.on('disconnect', () => {
     if (socket.userId && activeSockets.get(socket.userId) === socket.id) {
+      stopCallBillingTimer(socket.userId);
       activeSockets.delete(socket.userId);
       broadcastContacts();
     }
@@ -218,8 +361,8 @@ io.on('connection', (socket) => {
 });
 
 setInterval(() => {
-  https.get('https://mestewat4.onrender.com', () => {}).on('error', () => {});
+  https.get('https://onrender.com', () => {}).on('error', () => {});
 }, 300000);
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => console.log(`Bini Call v35 Server running on port ${PORT}`));
+server.listen(PORT, () => console.log(`Bini Call v36 Server running on port ${PORT}`));
