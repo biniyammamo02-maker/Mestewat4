@@ -1032,21 +1032,38 @@ const BINI_SERVER = 'https://mestewat4.onrender.com';
       if (m) { m.classList.add('hidden'); m.style.display = 'none'; }
     }
 
-    async function submitBiniTopup() {
+       async function submitBiniTopup() {
       const amountEtb = document.getElementById('biniPayAmount').value;
       const method = document.getElementById('biniPayMethod').value;
-      const senderPhone = document.getElementById('biniPaySender').value;
+      const senderPhone = document.getElementById('biniPaySender').value.trim();
       const fileInp = document.getElementById('biniPayShot');
-      if (!amountEtb || Number(amountEtb) < 10) return alert('⚠️ እባክዎ ቢያንስ 10 ብር ያስገቡ!');
+
+      if (!amountEtb || Number(amountEtb) < 10) return alert('⚠️ እባክዎ ፓኬጅ ይምረጡ!');
+      if ((!fileInp || !fileInp.files || !fileInp.files[0]) && senderPhone.length < 4) {
+        return alert('⚠️ እባክዎ የክፍያ ደረሰኝ (Screenshot) ይምረጡ ወይም Transaction ID ያስገቡ!');
+      }
 
       let screenshotBase64 = '';
       if (fileInp && fileInp.files && fileInp.files[0]) {
         screenshotBase64 = await new Promise(resolve => {
           const reader = new FileReader();
-          reader.onload = () => resolve(reader.result);
+          reader.onload = (e) => {
+            const img = new Image();
+            img.onload = () => {
+              const canvas = document.createElement('canvas');
+              const scale = Math.min(1, 800 / img.width);
+              canvas.width = img.width * scale;
+              canvas.height = img.height * scale;
+              canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+              resolve(canvas.toDataURL('image/jpeg', 0.75));
+            };
+            img.onerror = () => resolve(e.target.result);
+            img.src = e.target.result;
+          };
           reader.readAsDataURL(fileInp.files[0]);
         });
       }
+
       try {
         const res = await fetch(`${BINI_SERVER}/api/topup-request`, {
           method: 'POST',
@@ -1055,7 +1072,11 @@ const BINI_SERVER = 'https://mestewat4.onrender.com';
         });
         const data = await res.json();
         alert(data.message || 'ተልኳል');
-        if (data.success) closeBiniTopupModal();
+        if (data.success) {
+          document.getElementById('biniPaySender').value = '';
+          if (fileInp) fileInp.value = '';
+          closeBiniTopupModal();
+        }
       } catch (e) { alert('❌ መላክ አልተቻለም!'); }
     }
 
@@ -1075,8 +1096,9 @@ const BINI_SERVER = 'https://mestewat4.onrender.com';
         list.innerHTML = data.payments.map(p => `
           <div style="background:#0d1117; border:1px solid #30363d; border-radius:10px; padding:10px; margin-bottom:8px;">
             <div><b>ID:</b> <span style="color:#25D366;">${p.userId}</span> | <b>${p.amountEtb} ETB</b> (${p.minutes} ደቂቃ)</div>
-            <div style="color:#8b949e; font-size:11px;">${p.method} • ${p.senderPhone} • ${p.date}</div>
-            ${p.screenshot ? `<img src="${p.screenshot}" style="max-width:100%; max-height:140px; border-radius:8px; margin-top:6px;">` : ''}
+            <div style="color:#ffeb3b; font-size:12px; margin-top:3px;">📲 ${p.method} • <b>${p.senderPhone}</b></div>
+            <div style="color:#8b949e; font-size:11px;">${p.date}</div>
+            ${p.screenshot ? `<img src="${p.screenshot}" style="max-width:100%; max-height:180px; border-radius:8px; margin-top:6px; border:1px solid #30363d;">` : ''}
             <div style="margin-top:6px;">
               ${p.status === 'Pending'
                 ? `<button class="btn btn-green" style="padding:7px;" onclick="approveBiniPayment('${p.id}')">✅ አጽድቅ (${p.minutes} ደቂቃ ሙላ)</button>`
@@ -1086,6 +1108,7 @@ const BINI_SERVER = 'https://mestewat4.onrender.com';
         `).join('');
       } catch (e) { list.innerHTML = '❌ መጫን አልተቻለም'; }
     }
+
 
     async function approveBiniPayment(paymentId) {
       const res = await fetch(`${BINI_SERVER}/api/admin/approve-payment`, {
