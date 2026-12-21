@@ -805,14 +805,23 @@ const BINI_SERVER = 'https://mestewat4.onrender.com';
       ringTimeout = setTimeout(() => { if (isInc && !wasCallConnected && currentPeerId) addCallLog(currentPeerId, 'MISSED', isVideoCall); document.getElementById('infoMsg').innerText = '⌛ መልስ የለም'; endCall(); }, 32000);
     }
     function stopRingtone() { clearTimeout(ringTimeout); if (toneTimer) { clearInterval(toneTimer); toneTimer = null; } if (toneCtx) { try { toneCtx.close(); } catch (e) {} toneCtx = null; } if (navigator.vibrate) navigator.vibrate(0); }
-
     const rtcConfig = {
       iceServers: [
+        // 1. ነፃ Google STUN (ዳታ ሳይበላ ቀጥታ ስልኮቹን ለማገናኘት)
+        { urls: 'stun:google.com' },
+        { urls: 'stun:google.com' },
+
+        // 2. Metered Account 1 (መጀመሪያ የሚሰራው)
         { urls: 'turn:global.relay.metered.ca:80', username: '9516c3cef7d9d5b0aad67ac4', credential: 'yzxXkqSyCIOrkpw3' },
         { urls: 'turn:global.relay.metered.ca:443', username: '9516c3cef7d9d5b0aad67ac4', credential: 'yzxXkqSyCIOrkpw3' },
-        { urls: 'turns:global.relay.metered.ca:443?transport=tcp', username: '9516c3cef7d9d5b0aad67ac4', credential: 'yzxXkqSyCIOrkpw3' }
+        { urls: 'turns:global.relay.metered.ca:443?transport=tcp', username: '9516c3cef7d9d5b0aad67ac4', credential: 'yzxXkqSyCIOrkpw3' },
+
+        // 3. Metered Account 2 (Account 1 ሲያልቅ ተተኪ ሆኖ የሚሰራው)
+        { urls: 'turn:global.relay.metered.ca:80', username: 'ሁለተኛው_USERNAME_እዚህ', credential: 'ሁለተኛው_CREDENTIAL_እዚህ' },
+        { urls: 'turn:global.relay.metered.ca:443', username: 'ሁለተኛው_USERNAME_እዚህ', credential: 'ሁለተኛው_CREDENTIAL_እዚህ' },
+        { urls: 'turns:global.relay.metered.ca:443?transport=tcp', username: 'ሁለተኛው_USERNAME_እዚህ', credential: 'ሁለተኛው_CREDENTIAL_እዚህ' }
       ],
-      iceTransportPolicy: 'relay'
+      iceTransportPolicy: 'all'
     };
 
     function startTimer() {
