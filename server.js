@@ -76,18 +76,29 @@ function saveBillingDb() {
   try { fs.writeFileSync(DB_FILE, JSON.stringify(billingDb, null, 2)); } catch (e) {}
 }
 
-function getUserAccount(userId) {
+const claimedFreeIps = new Set();
+
+function getUserAccount(userId, clientIp = '') {
   const id = String(userId || '').trim();
   if (!billingDb.users[id]) {
-    // አዲስ ተጠቃሚ ሲገባ 2.0 ነፃ የሙከራ ደቂቃ ይሰጠዋል
-    billingDb.users[id] = { userId: id, minutes: 2.0, totalPaidEtb: 0 };
+    const cleanIp = String(clientIp || '').split(',')[0].trim();
+    const canGetFree = cleanIp && !claimedFreeIps.has(cleanIp);
+    if (canGetFree) claimedFreeIps.add(cleanIp);
+
+    // በአንድ ስልክ 1 ጊዜ ብቻ 0.5 ደቂቃ (30 ሰከንድ) ነፃ ሙከራ ይሰጣል፤ ድጋሚ ከመጣ 0.0 ይሆናል
+    billingDb.users[id] = {
+      userId: id,
+      minutes: canGetFree ? 0.5 : 0.0,
+      totalPaidEtb: 0
+    };
     saveBillingDb();
   }
   return billingDb.users[id];
 }
 
 app.get('/api/minutes/:userId', (req, res) => {
-  const acc = getUserAccount(req.params.userId);
+  const clientIp = req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '';
+  const acc = getUserAccount(req.params.userId, clientIp);
   res.json({ success: true, userId: acc.userId, minutes: acc.minutes });
 });
 
