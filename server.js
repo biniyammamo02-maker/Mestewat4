@@ -62,6 +62,32 @@ const fcmTokens = new Map();
 const allRegisteredIds = new Set();
 const pendingCalls = new Map();
 const pendingGuards = new Map();
+const phoneToIdMap = new Map(); // ለምሳሌ: "+251911223344" -> "4821"
+
+app.post('/api/link-phone', (req, res) => {
+  const { userId, phone } = req.body;
+  const cleanId = String(userId || '').trim();
+  const cleanPhone = String(phone || '').trim();
+  if (cleanId && cleanPhone.startsWith('+251')) {
+    phoneToIdMap.set(cleanPhone, cleanId);
+    if (typeof billingDb === 'object' && billingDb) {
+      billingDb.phones = billingDb.phones || {};
+      billingDb.phones[cleanPhone] = cleanId;
+      if (typeof saveBillingDb === 'function') saveBillingDb();
+    }
+    return res.json({ success: true, userId: cleanId, phone: cleanPhone });
+  }
+  res.json({ success: false });
+});
+
+app.get('/api/lookup-phone/:phone', (req, res) => {
+  const p = decodeURIComponent(req.params.phone || '').trim();
+  const targetId = phoneToIdMap.get(p) || (billingDb?.phones ? billingDb.phones[p] : null);
+  if (targetId && (activeSockets.has(targetId) || fcmTokens.has(targetId))) {
+    return res.json({ hasApp: true, targetId });
+  }
+  res.json({ hasApp: false });
+});
 
 // ================= 💳 BINI CALL BILLING & MINUTE COUNTER =================
 const DB_FILE = path.join(__dirname, 'bini_minutes_db.json');
