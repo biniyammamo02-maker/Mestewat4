@@ -91,31 +91,56 @@ app.get('/api/minutes/:userId', (req, res) => {
   res.json({ success: true, userId: acc.userId, minutes: acc.minutes });
 });
 
+function calculateMinutesFromPackages(amountEtb) {
+  const amt = Number(amountEtb || 0);
+  if (amt === 10) return 30;
+  if (amt === 20) return 80;
+  if (amt === 40) return 200;
+  if (amt === 50) return 300;
+  if (amt === 100) return 500;
+  if (amt === 150) return 800;
+  if (amt > 150) return parseFloat(((amt / 150) * 800).toFixed(1));
+  if (amt > 100) return parseFloat(((amt / 100) * 500).toFixed(1));
+  if (amt > 50) return parseFloat(((amt / 50) * 300).toFixed(1));
+  if (amt > 40) return parseFloat(((amt / 40) * 200).toFixed(1));
+  if (amt > 20) return parseFloat(((amt / 20) * 80).toFixed(1));
+  return parseFloat(((amt / 10) * 30).toFixed(1));
+}
+
 app.post('/api/topup-request', (req, res) => {
   const { userId, amountEtb, method, senderPhone, screenshot } = req.body;
   const cleanId = String(userId || '').trim();
   const amt = Number(amountEtb || 0);
+  const cleanSender = String(senderPhone || '').trim();
+  const cleanShot = String(screenshot || '').trim();
+
   if (!cleanId || amt < 10) {
     return res.json({ success: false, message: '⚠️ ዝቅተኛው ክፍያ 10 ብር ነው!' });
   }
+  if (cleanSender.length < 4 && cleanShot.length < 50) {
+    return res.json({ success: false, message: '⚠️ እባክዎ የክፍያ ደረሰኝ (Screenshot) ያያይዙ ወይም Transaction ID ያስገቡ!' });
+  }
 
-  // ዋጋ: 1 ብር = 2 ደቂቃ (ለምሳሌ 25 ብር = 50 ደቂቃ)
-  const minutesToCredit = parseFloat((amt * 2).toFixed(2));
+  const minutesToCredit = calculateMinutesFromPackages(amt);
   const reqItem = {
     id: 'PAY-' + Date.now(),
     userId: cleanId,
     amountEtb: amt,
     minutes: minutesToCredit,
     method: method || 'Telebirr',
-    senderPhone: senderPhone || '-',
-    screenshot: screenshot || '',
+    senderPhone: cleanSender || '-',
+    screenshot: cleanShot,
     status: 'Pending',
     date: new Date().toLocaleString()
   };
 
   billingDb.payments.unshift(reqItem);
   saveBillingDb();
-  res.json({ success: true, message: '✅ የክፍያ ደረሰኝዎ ተልኳል! አድሚኑ ሲያጸድቀው ደቂቃዎ ይገባል።', paymentId: reqItem.id });
+  res.json({
+    success: true,
+    message: `✅ የ ${amt} ብር (${minutesToCredit} ደቂቃ) የክፍያ ደረሰኝዎ ተልኳል! አድሚኑ ሲያጸድቀው ደቂቃዎ ይገባል።`,
+    paymentId: reqItem.id
+  });
 });
 
 app.get('/api/admin/payments', (req, res) => {
@@ -153,6 +178,7 @@ function stopCallBillingTimer(callerId) {
     activeCallTimers.delete(clean);
   }
 }
+
 // =========================================================================
 
 function generateUnique4DigitId() {
