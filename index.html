@@ -1182,5 +1182,86 @@ const BINI_SERVER = 'https://mestewat4.onrender.com';
     socket.on('connect', () => { if (myId) socket.emit('register', myId); savedGroups.forEach(g => socket.emit('join-group', g)); });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && myId) { socket.emit('register', myId); syncPhoneCallLogs(false); fetchMyMinutes(); } });
   </script>
+  <script>
+(function() {
+  const BINI_SRV = 'https://onrender.com';
+
+  // 1. ተጠቃሚው የራሱን ስልክ ቁጥር ከ IDው ጋር የሚያያይዝበት አሞሌ ከላይ መጨመር
+  function mountMyPhoneLinkBar() {
+    const topBar = document.getElementById('topBar');
+    if (!topBar || document.getElementById('biniPhoneLinkBar')) return;
+
+    const savedMyPhone = localStorage.getItem('bini_my_phone') || '';
+    const bar = document.createElement('div');
+    bar.id = 'biniPhoneLinkBar';
+    bar.style.cssText = 'background:#161b22; border:1px solid #30363d; border-radius:10px; padding:6px 8px; margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; font-size:12px;';
+    bar.innerHTML = savedMyPhone
+      ? `<span style="color:#4ade80;">📱 የእርስዎ ስልክ: <b>${savedMyPhone}</b> (በዳታ/Wi-Fi ንቁ)</span>
+         <button class="btn-small" onclick="promptLinkMyPhone()">✏️ ቀይር</button>`
+      : `<span style="color:#ffeb3b;">📲 በስልክ ቁጥርዎ በWi-Fi/ዳታ እንዲደወልልዎ ይመዝገቡ፦</span>
+         <button class="btn-small" style="background:#25D366; color:#000; font-weight:bold;" onclick="promptLinkMyPhone()">➕ ስልክ አስገባ</button>`;
+
+    topBar.insertAdjacentElement('afterend', bar);
+    if (savedMyPhone && typeof myId !== 'undefined' && myId) {
+      fetch(`${BINI_SRV}/api/link-phone`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: myId, phone: savedMyPhone })
+      }).catch(() => {});
+    }
+  }
+
+  window.promptLinkMyPhone = async function() {
+    const raw = prompt('የእርስዎን ስልክ ቁጥር ያስገቡ (ምሳሌ: 0911223344):');
+    if (!raw) return;
+    const formatted = formatEthPhone(raw);
+    if (!/^\+251[79]\d{8}$/.test(formatted)) {
+      return alert('⚠️ እባክዎ ትክክለኛ የ09... ወይም የ07... ስልክ ቁጥር ያስገቡ!');
+    }
+    localStorage.setItem('bini_my_phone', formatted);
+    await fetch(`${BINI_SRV}/api/link-phone`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: myId, phone: formatted })
+    }).catch(() => {});
+    const oldBar = document.getElementById('biniPhoneLinkBar');
+    if (oldBar) oldBar.remove();
+    mountMyPhoneLinkBar();
+    alert('✅ ስልክ ቁጥርዎ ተመዝግቧል! አሁን Bini Call ያላቸው ሰዎች በስልክ ቁጥርዎ ሲደውሉ በWi-Fi/ዳታ ያገኙዎታል።');
+  };
+
+  // 2. ስልክ ቁጥር (09.../07...) ሲደወል አፑ ካለው በ Wi-Fi/ዳታ መደወል፤ ከሌለው ብቻ SIM መጠየቅ
+  const _origStartCall = window.startCall;
+  window.startCall = async function(vid) {
+    const inpVal = (document.getElementById('targetNumber')?.value || '').trim().replace(/\s+/g, '');
+    const rawTarget = inpVal || currentPeerId;
+    const formattedPhone = formatEthPhone(rawTarget);
+
+    if (/^\+251[79]\d{8}$/.test(formattedPhone)) {
+      try {
+        const res = await fetch(`${BINI_SRV}/api/lookup-phone/${encodeURIComponent(formattedPhone)}`);
+        const data = await res.json();
+        if (data && data.hasApp && data.targetId) {
+          // አፑ ስላለው ከቴሌ ብር ሳይቆርጥ በቀጥታ በ Wi-Fi / ዳታ ይደውላል!
+          if (document.getElementById('targetNumber')) document.getElementById('targetNumber').value = '';
+          currentPeerId = data.targetId;
+          return _origStartCall(vid);
+        }
+      } catch (e) {}
+
+      if (confirm('⚠️ ይህ ስልክ ቁጥር Bini Call አፕ ላይ አልተመዘገበም። ከሲም ካርድዎ (Telecom) ልደውል?')) {
+        return callViaSim(formattedPhone);
+      }
+      return;
+    }
+
+    return _origStartCall(vid);
+  };
+
+  mountMyPhoneLinkBar();
+  setInterval(mountMyPhoneLinkBar, 1500);
+})();
+</script>
+
 </body>
 </html>
