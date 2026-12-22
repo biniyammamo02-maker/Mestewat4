@@ -190,6 +190,72 @@ app.post('/api/topup-request', (req, res) => {
 app.get('/api/admin/payments', (req, res) => {
   res.json({ success: true, payments: billingDb.payments.slice(0, 50) });
 });
+app.get('/api/admin/payments', (req, res) => {
+  res.json({ success: true, payments: billingDb.payments.slice(0, 50) });
+});
+
+app.get('/api/admin/users', (req, res) => {
+  const phonesById = {};
+  if (billingDb.phones) {
+    for (const [ph, uid] of Object.entries(billingDb.phones)) {
+      phonesById[uid] = ph;
+    }
+  }
+  for (const [ph, uid] of phoneToIdMap.entries()) {
+    phonesById[uid] = ph;
+  }
+
+  const now = Date.now();
+  const list = Object.values(billingDb.users || {}).map(u => {
+    const msLeft = Math.max(0, (u.expiresAt || 0) - now);
+    const daysLeft = Math.ceil(msLeft / (24 * 60 * 60 * 1000));
+    const hasMinutes = u.unlimited || (Number(u.minutesLeft || 0) > 0);
+    const isPaid = Number(u.totalPaidEtb || 0) > 0;
+    const isActive = (msLeft > 0) && hasMinutes;
+    return {
+      userId: u.userId,
+      phone: phonesById[u.userId] || '-',
+      planName: u.planName || 'Free',
+      isPaid,
+      isActive,
+      daysLeft,
+      minutesLeft: u.unlimited ? 'Unlimited' : Math.round(Number(u.minutesLeft || 0)),
+      totalPaidEtb: Number(u.totalPaidEtb || 0)
+    };
+  });
+
+  // የከፈሉ እና ንቁ የሆኑትን ከላይ ያስቀምጣል
+  list.sort((a, b) => (b.isPaid - a.isPaid) || (b.daysLeft - a.daysLeft));
+  res.json({ success: true, users: list });
+});
+
+app.post('/api/admin/toggle-user', (req, res) => {
+  const { userId, action, amountEtb } = req.body;
+  const cleanId = String(userId || '').trim();
+  if (!cleanId) return res.json({ success: false });
+
+  getUserSubscription(cleanId);
+  const acc = billingDb.users[cleanId];
+
+  if (action === 'block') {
+    acc.expiresAt = 0;
+    acc.minutesLeft = 0;
+    acc.unlimited = false;
+    acc.planName = 'Blocked by Admin';
+  } else if (action === 'activate') {
+    const amt = Number(amountEtb || 100);
+    acc.expiresAt = Date.now() + (30 * 24 * 60 * 60 * 1000);
+    acc.totalPaidEtb = (acc.totalPaidEtb || 0) + amt;
+    if (amt === 30) { acc.planName = 'Voice Only (30 ETB)'; acc.allowVideo = false; acc.unlimited = false; acc.minutesLeft = 800; }
+    else if (amt === 60) { acc.planName = 'Voice + Video (60 ETB)'; acc.allowVideo = true; acc.unlimited = false; acc.minutesLeft = 800; }
+    else { acc.planName = 'Unlimited All (100 ETB)'; acc.allowVideo = true; acc.unlimited = true; acc.minutesLeft = 999999; }
+  }
+
+  saveBillingDb();
+  const updatedSub = getUserSubscription(cleanId);
+  io.to(cleanId).emit('subscription-updated', updatedSub);
+  res.json({ success: true });
+});
 
 app.post('/api/admin/approve-payment', (req, res) => {
   const { paymentId } = req.body;
