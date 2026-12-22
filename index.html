@@ -1104,20 +1104,79 @@ const BINI_SERVER = 'https://mestewat4.onrender.com';
       } catch (e) { alert('❌ መላክ አልተቻለም!'); }
     }
 
-    async function openBiniAdminPanel() {
+       async function openBiniAdminPanel(tab = 'payments') {
       const modal = document.getElementById('biniAdminModal');
       const list = document.getElementById('biniAdminPaymentsList');
       if (!modal || !list) return;
       modal.style.display = 'flex';
       list.innerHTML = '⏳ በመጫን ላይ...';
+
       try {
-        const res = await fetch(`${BINI_SERVER}/api/admin/payments`);
-        const data = await res.json();
-        if (!data.payments || data.payments.length === 0) {
-          list.innerHTML = '<p style="color:#8b949e;">ምንም የክፍያ ጥያቄ የለም።</p>';
+        const [payRes, usrRes] = await Promise.all([
+          fetch(`${BINI_SERVER}/api/admin/payments`),
+          fetch(`${BINI_SERVER}/api/admin/users`)
+        ]);
+        const payData = await payRes.json();
+        const usrData = await usrRes.json();
+
+        const users = usrData.users || [];
+        const paidCount = users.filter(u => u.isPaid && u.isActive).length;
+        const unpaidCount = users.filter(u => !u.isPaid || !u.isActive).length;
+        const totalRevenue = users.reduce((sum, u) => sum + (u.totalPaidEtb || 0), 0);
+
+        const headerHtml = `
+          <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-bottom:10px; text-align:center;">
+            <div style="background:#064e3b; padding:7px; border-radius:8px; border:1px solid #25D366;">
+              <div style="font-size:15px; font-weight:bold; color:#4ade80;">${paidCount}</div>
+              <div style="font-size:10px; color:#cbd5e1;">✅ የከፈሉ</div>
+            </div>
+            <div style="background:#450a0a; padding:7px; border-radius:8px; border:1px solid #ef4444;">
+              <div style="font-size:15px; font-weight:bold; color:#fca5a5;">${unpaidCount}</div>
+              <div style="font-size:10px; color:#cbd5e1;">❌ ያልከፈሉ</div>
+            </div>
+            <div style="background:#1e293b; padding:7px; border-radius:8px; border:1px solid #ffeb3b;">
+              <div style="font-size:14px; font-weight:bold; color:#ffeb3b;">${totalRevenue} ብር</div>
+              <div style="font-size:10px; color:#cbd5e1;">💰 ጠቅላላ ገቢ</div>
+            </div>
+          </div>
+          <div style="display:flex; gap:6px; margin-bottom:10px;">
+            <button class="btn ${tab === 'payments' ? 'btn-green' : 'btn-small'}" style="flex:1; margin:0; padding:8px;" onclick="openBiniAdminPanel('payments')">📥 የክፍያ ጥያቄዎች (${(payData.payments || []).filter(p => p.status === 'Pending').length})</button>
+            <button class="btn ${tab === 'users' ? 'btn-blue' : 'btn-small'}" style="flex:1; margin:0; padding:8px;" onclick="openBiniAdminPanel('users')">👥 የከፈሉ & ያልከፈሉ (${users.length})</button>
+          </div>
+        `;
+
+        if (tab === 'users') {
+          if (users.length === 0) {
+            list.innerHTML = headerHtml + '<p style="color:#8b949e;">ገና የተመዘገበ ተጠቃሚ የለም።</p>';
+            return;
+          }
+          list.innerHTML = headerHtml + users.map(u => `
+            <div style="background:#0d1117; border:1px solid ${u.isPaid && u.isActive ? '#25D366' : '#ef4444'}; border-radius:10px; padding:9px; margin-bottom:8px;">
+              <div style="display:flex; justify-content:space-between; align-items:center;">
+                <span><b>ID: <span style="color:#25D366;">${u.userId}</span></b> (${u.phone})</span>
+                <span style="font-size:11px; padding:2px 7px; border-radius:6px; font-weight:bold; background:${u.isPaid && u.isActive ? '#064e3b' : '#7f1d1d'}; color:${u.isPaid && u.isActive ? '#4ade80' : '#fca5a5'};">
+                  ${u.isPaid && u.isActive ? '✅ የከፈለ' : (u.isActive ? '🎁 5-ቀን ነፃ' : '❌ ያልከፈለ')}
+                </span>
+              </div>
+              <div style="font-size:11px; color:#cbd5e1; margin-top:4px;">
+                📦 <b>${u.planName}</b> • ቀሪ: <b>${u.daysLeft} ቀን</b> (${u.minutesLeft}) • የተከፈለ: <b>${u.totalPaidEtb} ብር</b>
+              </div>
+              <div style="display:flex; gap:5px; margin-top:6px;">
+                <button class="btn-small" style="background:#25D366; color:#000; font-weight:bold; flex:1;" onclick="adminToggleUser('${u.userId}', 'activate', 100)">✅ 100ብር ክፈት</button>
+                <button class="btn-small" style="background:#0088cc; color:#fff; flex:1;" onclick="adminToggleUser('${u.userId}', 'activate', 30)">📞 30ብር ክፈት</button>
+                <button class="btn-small" style="background:#e53935; color:#fff;" onclick="adminToggleUser('${u.userId}', 'block', 0)">⛔ ዝጋ</button>
+              </div>
+            </div>
+          `).join('');
           return;
         }
-        list.innerHTML = data.payments.map(p => `
+
+        const payments = payData.payments || [];
+        if (payments.length === 0) {
+          list.innerHTML = headerHtml + '<p style="color:#8b949e;">ምንም የክፍያ ጥያቄ የለም።</p>';
+          return;
+        }
+        list.innerHTML = headerHtml + payments.map(p => `
           <div style="background:#0d1117; border:1px solid #30363d; border-radius:10px; padding:10px; margin-bottom:8px;">
             <div><b>ID:</b> <span style="color:#25D366;">${p.userId}</span> | <b>${p.planLabel || (p.amountEtb + ' ETB')}</b></div>
             <div style="color:#ffeb3b; font-size:12px; margin-top:3px;">📲 ${p.method} • <b>${p.senderPhone}</b></div>
@@ -1132,6 +1191,24 @@ const BINI_SERVER = 'https://mestewat4.onrender.com';
         `).join('');
       } catch (e) { list.innerHTML = '❌ መጫን አልተቻለም'; }
     }
+
+    async function adminToggleUser(userId, action, amountEtb) {
+      const msg = action === 'block'
+        ? `ID: ${userId} አገልግሎቱ እንዲቋረጥ ይፈልጋሉ?`
+        : `ID: ${userId} ለ 30 ቀናት (${amountEtb} ብር ፓኬጅ) ይከፈትለት?`;
+      if (!confirm(msg)) return;
+      const res = await fetch(`${BINI_SERVER}/api/admin/toggle-user`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId, action, amountEtb })
+      });
+      const data = await res.json();
+      if (data.success) {
+        openBiniAdminPanel('users');
+        fetchMySubscription();
+      }
+    }
+
 
     async function approveBiniPayment(paymentId) {
       const res = await fetch(`${BINI_SERVER}/api/admin/approve-payment`, {
