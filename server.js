@@ -335,20 +335,11 @@ app.post('/api/admin/approve-payment', (req, res) => {
     acc.minutesLeft = 999999;
   }
 
-  saveBillingDb();
+    saveBillingDb();
   const updatedSub = getUserSubscription(pay.userId);
   io.to(pay.userId).emit('subscription-updated', updatedSub);
   res.json({ success: true, ...updatedSub });
 });
-
-const activeCallTimers = new Map();
-function stopCallBillingTimer(callerId) {
-  const clean = String(callerId || '').trim();
-  if (activeCallTimers.has(clean)) {
-    clearInterval(activeCallTimers.get(clean));
-    activeCallTimers.delete(clean);
-  }
-}
 
 // =========================================================================
 
@@ -379,6 +370,7 @@ app.post('/register-fcm', (req, res) => {
   }
   res.status(201).json({ ok: true });
 });
+
 
 async function sendNativeWakeup(cleanTo, dataPayload) {
   const fcmToken = fcmTokens.get(cleanTo);
