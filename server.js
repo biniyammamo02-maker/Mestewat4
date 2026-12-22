@@ -88,10 +88,9 @@ app.get('/api/lookup-phone/:phone', (req, res) => {
   }
   res.json({ hasApp: false });
 });
-
-// ================= 💳 BINI CALL BILLING & MINUTE COUNTER =================
+// ================= 📅 BINI CALL MONTHLY PACKAGES (5-DAY FREE + 30 / 60 / 100 ETB) =================
 const DB_FILE = path.join(__dirname, 'bini_minutes_db.json');
-let billingDb = { users: {}, payments: [] };
+let billingDb = { users: {}, payments: [], phones: {} };
 try {
   if (fs.existsSync(DB_FILE)) {
     billingDb = JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
@@ -104,45 +103,49 @@ function saveBillingDb() {
 
 const claimedFreeIps = new Set();
 
-function getUserAccount(userId, clientIp = '') {
+function getUserSubscription(userId, clientIp = '') {
   const id = String(userId || '').trim();
   if (!billingDb.users[id]) {
     const cleanIp = String(clientIp || '').split(',')[0].trim();
     const canGetFree = cleanIp && !claimedFreeIps.has(cleanIp);
     if (canGetFree) claimedFreeIps.add(cleanIp);
 
-    // በአንድ ስልክ 1 ጊዜ ብቻ 0.5 ደቂቃ (30 ሰከንድ) ነፃ ሙከራ ይሰጣል፤ ድጋሚ ከመጣ 0.0 ይሆናል
+    // አዲስ ስልክ ሲገባ 1 ጊዜ ብቻ የ 5 ቀን ነፃ ሙከራ (Voice + Video) ይሰጣል
+    const trialDays = canGetFree ? 5 : 0;
     billingDb.users[id] = {
       userId: id,
-      minutes: canGetFree ? 0.5 : 0.0,
+      planName: canGetFree ? '5-Day Free Trial' : 'Expired',
+      allowVideo: canGetFree,
+      unlimited: false,
+      minutesLeft: canGetFree ? 800 : 0,
+      expiresAt: Date.now() + (trialDays * 24 * 60 * 60 * 1000),
       totalPaidEtb: 0
     };
     saveBillingDb();
   }
-  return billingDb.users[id];
+
+  const acc = billingDb.users[id];
+  const msLeft = Math.max(0, (acc.expiresAt || 0) - Date.now());
+  const daysLeft = Math.ceil(msLeft / (24 * 60 * 60 * 1000));
+  const hasMinutes = acc.unlimited || (Number(acc.minutesLeft || 0) > 0);
+  const active = (msLeft > 0) && hasMinutes;
+
+  return {
+    userId: id,
+    active,
+    daysLeft,
+    planName: acc.planName || 'Free',
+    allowVideo: !!acc.allowVideo,
+    unlimited: !!acc.unlimited,
+    minutesLeft: acc.unlimited ? 999999 : Number(acc.minutesLeft || 0)
+  };
 }
 
-app.get('/api/minutes/:userId', (req, res) => {
+app.get('/api/subscription/:userId', (req, res) => {
   const clientIp = req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '';
-  const acc = getUserAccount(req.params.userId, clientIp);
-  res.json({ success: true, userId: acc.userId, minutes: acc.minutes });
+  const sub = getUserSubscription(req.params.userId, clientIp);
+  res.json({ success: true, ...sub });
 });
-
-function calculateMinutesFromPackages(amountEtb) {
-  const amt = Number(amountEtb || 0);
-  if (amt === 10) return 30;
-  if (amt === 20) return 80;
-  if (amt === 40) return 200;
-  if (amt === 50) return 300;
-  if (amt === 100) return 500;
-  if (amt === 150) return 800;
-  if (amt > 150) return parseFloat(((amt / 150) * 800).toFixed(1));
-  if (amt > 100) return parseFloat(((amt / 100) * 500).toFixed(1));
-  if (amt > 50) return parseFloat(((amt / 50) * 300).toFixed(1));
-  if (amt > 40) return parseFloat(((amt / 40) * 200).toFixed(1));
-  if (amt > 20) return parseFloat(((amt / 20) * 80).toFixed(1));
-  return parseFloat(((amt / 10) * 30).toFixed(1));
-}
 
 app.post('/api/topup-request', (req, res) => {
   const { userId, amountEtb, method, senderPhone, screenshot } = req.body;
@@ -151,19 +154,23 @@ app.post('/api/topup-request', (req, res) => {
   const cleanSender = String(senderPhone || '').trim();
   const cleanShot = String(screenshot || '').trim();
 
-  if (!cleanId || amt < 10) {
-    return res.json({ success: false, message: '⚠️ ዝቅተኛው ክፍያ 10 ብር ነው!' });
+  if (!cleanId || ![30, 60, 100].includes(amt)) {
+    return res.json({ success: false, message: '⚠️ እባክዎ ከ 30 ብር፣ 60 ብር ወይም 100 ብር ፓኬጅ አንዱን ይምረጡ!' });
   }
   if (cleanSender.length < 4 && cleanShot.length < 50) {
     return res.json({ success: false, message: '⚠️ እባክዎ የክፍያ ደረሰኝ (Screenshot) ያያይዙ ወይም Transaction ID ያስገቡ!' });
   }
 
-  const minutesToCredit = calculateMinutesFromPackages(amt);
+  let planLabel = '30 ብር (Voice Only • 800 ደቂቃ)';
+  if (amt === 60) planLabel = '60 ብር (Voice + Video • 800 ደቂቃ)';
+  if (amt === 100) planLabel = '100 ብር (Unlimited Voice + Video)';
+
   const reqItem = {
     id: 'PAY-' + Date.now(),
     userId: cleanId,
     amountEtb: amt,
-    minutes: minutesToCredit,
+    planLabel,
+    days: 30,
     method: method || 'Telebirr',
     senderPhone: cleanSender || '-',
     screenshot: cleanShot,
@@ -175,7 +182,7 @@ app.post('/api/topup-request', (req, res) => {
   saveBillingDb();
   res.json({
     success: true,
-    message: `✅ የ ${amt} ብር (${minutesToCredit} ደቂቃ) የክፍያ ደረሰኝዎ ተልኳል! አድሚኑ ሲያጸድቀው ደቂቃዎ ይገባል።`,
+    message: `✅ የ ${planLabel} ክፍያ ደረሰኝዎ ተልኳል! አድሚኑ ሲያጸድቀው ለ 30 ቀናት ይከፈትልዎታል።`,
     paymentId: reqItem.id
   });
 });
@@ -185,26 +192,87 @@ app.get('/api/admin/payments', (req, res) => {
 });
 
 app.post('/api/admin/approve-payment', (req, res) => {
-  const { paymentId, userId, customMinutes } = req.body;
-  if (paymentId) {
-    const pay = billingDb.payments.find(p => p.id === paymentId);
-    if (!pay || pay.status === 'Approved') return res.json({ success: false, message: 'አልተገኘም ወይም ቀድሞ ጸድቋል' });
-    pay.status = 'Approved';
-    const acc = getUserAccount(pay.userId);
-    acc.minutes = parseFloat((acc.minutes + pay.minutes).toFixed(2));
-    acc.totalPaidEtb += pay.amountEtb;
-    saveBillingDb();
-    io.to(pay.userId).emit('minutes-updated', { minutes: acc.minutes, added: pay.minutes });
-    return res.json({ success: true, minutes: acc.minutes });
+  const { paymentId } = req.body;
+  const pay = billingDb.payments.find(p => p.id === paymentId);
+  if (!pay || pay.status === 'Approved') {
+    return res.json({ success: false, message: 'አልተገኘም ወይም ቀድሞ ጸድቋል' });
   }
-  if (userId && customMinutes) {
-    const acc = getUserAccount(userId);
-    acc.minutes = parseFloat((acc.minutes + Number(customMinutes)).toFixed(2));
-    saveBillingDb();
-    io.to(String(userId).trim()).emit('minutes-updated', { minutes: acc.minutes, added: Number(customMinutes) });
-    return res.json({ success: true, minutes: acc.minutes });
+
+  pay.status = 'Approved';
+  getUserSubscription(pay.userId);
+  const acc = billingDb.users[pay.userId];
+  const baseTime = Math.max(Date.now(), acc.expiresAt || 0);
+
+  acc.expiresAt = baseTime + (30 * 24 * 60 * 60 * 1000);
+  acc.totalPaidEtb = (acc.totalPaidEtb || 0) + pay.amountEtb;
+
+  if (pay.amountEtb === 30) {
+    acc.planName = 'Voice Only (30 ETB)';
+    acc.allowVideo = false;
+    acc.unlimited = false;
+    acc.minutesLeft = 800;
+  } else if (pay.amountEtb === 60) {
+    acc.planName = 'Voice + Video (60 ETB)';
+    acc.allowVideo = true;
+    acc.unlimited = false;
+    acc.minutesLeft = 800;
+  } else if (pay.amountEtb === 100) {
+    acc.planName = 'Unlimited All (100 ETB)';
+    acc.allowVideo = true;
+    acc.unlimited = true;
+    acc.minutesLeft = 999999;
   }
-  res.json({ success: false });
+
+  saveBillingDb();
+  const updatedSub = getUserSubscription(pay.userId);
+  io.to(pay.userId).emit('subscription-updated', updatedSub);
+  res.json({ success: true, ...updatedSub });
+});
+
+const activeCallTimers = new Map();
+function stopCallBillingTimer(callerId) {
+  const clean = String(callerId || '').trim();
+  if (activeCallTimers.has(clean)) {
+    clearInterval(activeCallTimers.get(clean));
+    activeCallTimers.delete(clean);
+  }
+}
+app.post('/api/admin/approve-payment', (req, res) => {
+  const { paymentId } = req.body;
+  const pay = billingDb.payments.find(p => p.id === paymentId);
+  if (!pay || pay.status === 'Approved') {
+    return res.json({ success: false, message: 'አልተገኘም ወይም ቀድሞ ጸድቋል' });
+  }
+
+  pay.status = 'Approved';
+  getUserSubscription(pay.userId);
+  const acc = billingDb.users[pay.userId];
+  const baseTime = Math.max(Date.now(), acc.expiresAt || 0);
+
+  acc.expiresAt = baseTime + (30 * 24 * 60 * 60 * 1000);
+  acc.totalPaidEtb = (acc.totalPaidEtb || 0) + pay.amountEtb;
+
+  if (pay.amountEtb === 30) {
+    acc.planName = 'Voice Only (30 ETB)';
+    acc.allowVideo = false;
+    acc.unlimited = false;
+    acc.minutesLeft = 800;
+  } else if (pay.amountEtb === 60) {
+    acc.planName = 'Voice + Video (60 ETB)';
+    acc.allowVideo = true;
+    acc.unlimited = false;
+    acc.minutesLeft = 800;
+  } else if (pay.amountEtb === 100) {
+    acc.planName = 'Unlimited All (100 ETB)';
+    acc.allowVideo = true;
+    acc.unlimited = true;
+    acc.minutesLeft = 999999;
+  }
+
+  saveBillingDb();
+  const updatedSub = getUserSubscription(pay.userId);
+  io.to(pay.userId).emit('subscription-updated', updatedSub);
+  res.json({ success: true, ...updatedSub });
 });
 
 const activeCallTimers = new Map();
@@ -272,8 +340,9 @@ io.on('connection', (socket) => {
     activeSockets.set(cleanId, socket.id);
     broadcastContacts();
 
-    const acc = getUserAccount(cleanId);
-    socket.emit('minutes-updated', { minutes: acc.minutes });
+    const clientIp = socket.handshake.headers['x-forwarded-for'] || socket.handshake.address || '';
+    const sub = getUserSubscription(cleanId, clientIp);
+    socket.emit('subscription-updated', sub);
 
     if (pendingCalls.has(cleanId)) {
       const callInfo = pendingCalls.get(cleanId);
@@ -322,9 +391,17 @@ io.on('connection', (socket) => {
     const cleanTo = String(to).trim();
     const cleanFrom = String(from).trim();
 
-    const callerAcc = getUserAccount(cleanFrom);
-    if (callerAcc.minutes <= 0) {
-      socket.emit('insufficient-minutes', { message: '⚠️ ቀሪ ደቂቃ የሎትም! እባክዎ መጀመሪያ ፓኬጅ ይሙሉ።' });
+    const sub = getUserSubscription(cleanFrom);
+    if (!sub.active) {
+      socket.emit('subscription-expired', {
+        message: '⚠️ የወርሃዊ ፓኬጅዎ (ወይም የ 800 ደቂቃ ገደብዎ) አልቋል! ለመቀጠል አዲስ ፓኬጅ ይሙሉ።'
+      });
+      return;
+    }
+    if (isVideo && !sub.allowVideo) {
+      socket.emit('subscription-expired', {
+        message: '⚠️ የ 30 ብር ፓኬጅ ለድምፅ ጥሪ ብቻ ነው! የቪዲዮ ጥሪ ለመጠቀም የ 60 ብር ወይም 100 ብር ፓኬጅ ይሙሉ።'
+      });
       return;
     }
 
@@ -370,29 +447,30 @@ io.on('connection', (socket) => {
     pendingCalls.delete(receiverId);
     io.to(callerId).emit('call-accepted', { from: receiverId, isVideo });
 
-    // ጥሪው ሲነሳ በየ 6 ሰከንዱ 0.1 ደቂቃ (ቪዲዮ ከሆነ 0.2 ደቂቃ) ይቀንሳል
     stopCallBillingTimer(callerId);
-    const ratePerTick = isVideo ? 0.2 : 0.1;
+    const sub = getUserSubscription(callerId);
+    // 100 ብር (Unlimited) ከሆነ ምንም ደቂቃ አይቀንስም!
+    if (sub.unlimited) return;
 
+    // 30 ብር / 60 ብር (800 ደቂቃ ገደብ) ከሆነ በየ 6 ሰከንዱ 0.1 ደቂቃ ይቀንሳል
     const timer = setInterval(() => {
-      const acc = getUserAccount(callerId);
-      if (acc.minutes <= 0) {
+      const acc = billingDb.users[callerId];
+      if (!acc || acc.unlimited) {
         stopCallBillingTimer(callerId);
-        io.to(callerId).emit('call-ended');
-        io.to(receiverId).emit('call-ended');
-        io.to(callerId).emit('insufficient-minutes', { message: '⚠️ ደቂቃዎ ስላለቀ ጥሪው ተቋርጧል!' });
         return;
       }
-
-      acc.minutes = Math.max(0, parseFloat((acc.minutes - ratePerTick).toFixed(2)));
+      acc.minutesLeft = Math.max(0, parseFloat(((acc.minutesLeft || 0) - 0.1).toFixed(2)));
       saveBillingDb();
-      io.to(callerId).emit('minutes-updated', { minutes: acc.minutes });
+      const curSub = getUserSubscription(callerId);
+      io.to(callerId).emit('subscription-updated', curSub);
 
-      if (acc.minutes <= 0) {
+      if (acc.minutesLeft <= 0) {
         stopCallBillingTimer(callerId);
         io.to(callerId).emit('call-ended');
         io.to(receiverId).emit('call-ended');
-        io.to(callerId).emit('insufficient-minutes', { message: '⚠️ ደቂቃዎ ስላለቀ ጥሪው ተቋርጧል!' });
+        io.to(callerId).emit('subscription-expired', {
+          message: '⚠️ የ 800 ደቂቃ ገደብዎ ስላለቀ ጥሪው ተቋርጧል! ያለገደብ ለመጠቀም የ 100 ብር ፓኬጅ ይሙሉ።'
+        });
       }
     }, 6000);
 
@@ -426,6 +504,7 @@ io.on('connection', (socket) => {
 setInterval(() => {
   https.get('https://mestewat4.onrender.com', () => {}).on('error', () => {});
 }, 300000);
+
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => console.log(`Bini Call v36 Server running on port ${PORT}`));
