@@ -126,7 +126,6 @@ jobs:
               <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />"""
           m = m.replace('<uses-permission android:name="android.permission.INTERNET" />', '<uses-permission android:name="android.permission.INTERNET" />\n' + perms)
           m = m.replace('<activity', '<activity android:showWhenLocked="true" android:turnScreenOn="true"')
-
           dialer_intent = """
               <intent-filter>
                   <action android:name="android.intent.action.DIAL" />
@@ -176,6 +175,7 @@ jobs:
           EOF
           sed -i 's/^          //' patch_manifest.py
           python3 patch_manifest.py
+
           cat << 'EOF' > android/app/src/main/java/com/bini/call/GuardBackgroundService.java
           package com.bini.call;
 
@@ -354,6 +354,7 @@ jobs:
           }
           EOF
           sed -i 's/^          //' android/app/src/main/java/com/bini/call/BiniInCallService.java
+
           cat << 'EOF' > android/app/src/main/java/com/bini/call/MainActivity.java
           package com.bini.call;
 
@@ -423,6 +424,7 @@ jobs:
                   }, 101);
 
                   requestDefaultDialerRole();
+                  handleDialIntent(getIntent());
 
                   Intent srv = new Intent(this, GuardBackgroundService.class);
                   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(srv);
@@ -436,6 +438,30 @@ jobs:
                               runOnUiThread(() -> request.grant(request.getResources()));
                           }
                       });
+                  }
+              }
+
+              @Override
+              protected void onNewIntent(Intent intent) {
+                  super.onNewIntent(intent);
+                  setIntent(intent);
+                  handleDialIntent(intent);
+              }
+
+              private void handleDialIntent(Intent intent) {
+                  if (intent != null && intent.getData() != null && "tel".equals(intent.getData().getScheme())) {
+                      String rawNum = intent.getData().getSchemeSpecificPart();
+                      if (rawNum != null && !rawNum.isEmpty()) {
+                          String safeNum = rawNum.replace("'", "").trim();
+                          new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                              if (this.bridge != null && this.bridge.getWebView() != null) {
+                                  this.bridge.getWebView().evaluateJavascript(
+                                      "window.onExternalDialNumber && window.onExternalDialNumber('" + safeNum + "')",
+                                      null
+                                  );
+                              }
+                          }, 700);
+                      }
                   }
               }
 
@@ -487,6 +513,7 @@ jobs:
                           if (cm != null && cm.getCameraIdList().length > 0) cm.setTorchMode(cm.getCameraIdList()[0], state);
                       } catch (Exception e) {}
                   }
+
                   @JavascriptInterface
                   public void sendSilentUssd(String ussdCode, int simSlot) {
                       try {
