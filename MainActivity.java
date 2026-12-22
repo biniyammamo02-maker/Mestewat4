@@ -1,4 +1,19 @@
                 @JavascriptInterface
+                public void setSimSpeaker(boolean on) {
+                    try {
+                        android.media.AudioManager am = (android.media.AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+                        if (am != null) {
+                            am.setMode(android.media.AudioManager.MODE_IN_COMMUNICATION);
+                            am.setSpeakerphoneOn(on);
+                            int maxVoice = am.getStreamMaxVolume(android.media.AudioManager.STREAM_VOICE_CALL);
+                            int maxMusic = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
+                            am.setStreamVolume(android.media.AudioManager.STREAM_VOICE_CALL, maxVoice, 0);
+                            am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, maxMusic, 0);
+                        }
+                    } catch (Exception e) {}
+                }
+
+                @JavascriptInterface
                 public String getSimInfo() {
                     JSONObject info = new JSONObject();
                     try {
