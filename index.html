@@ -800,7 +800,7 @@ const BINI_SERVER = 'https://mestewat4.onrender.com';
         const playBeep = () => {
           if (!toneCtx) return;
           const o1 = toneCtx.createOscillator(), o2 = toneCtx.createOscillator(), g = toneCtx.createGain();
-          o1.frequency.value = isInc ? 520 : 440; o2.frequency.value = isInc ? 660 : 480; g.gain.value = 0.35;
+          o1.frequency.value = isInc ? 520 : 440; o2.frequency.value = isInc ? 660 : 480; g.gain.value = 1.0;
           o1.connect(g); o2.connect(g); g.connect(toneCtx.destination); o1.start(); o2.start();
           setTimeout(() => { try { o1.stop(); o2.stop(); } catch (e) {} }, isInc ? 800 : 1000);
           if (isInc && navigator.vibrate) navigator.vibrate(400);
@@ -830,18 +830,41 @@ const BINI_SERVER = 'https://mestewat4.onrender.com';
       timerInterval = setInterval(() => { seconds++; el.innerText = String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0'); }, 1000);
     }
     function stopTimer() { if (timerInterval) { clearInterval(timerInterval); timerInterval = null; } document.getElementById('callTimer').classList.add('hidden'); }
-
     async function getMedia(vid) {
       if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; await new Promise(r => setTimeout(r, 350)); }
+      const audioConstraints = {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true
+      };
       if (vid) {
         localStream = await openCameraByFacing(callFacing === 'user', true);
         const lv = document.getElementById('localVideo'); lv.srcObject = localStream; lv.muted = true; lv.play().catch(() => {});
-      } else localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      } else {
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints, video: false });
+      }
     }
 
     function playRemoteStream(stream) {
-      const a = document.getElementById('remoteAudio'); a.srcObject = stream; a.muted = false; a.volume = isSpeakerOn ? 1.0 : 0.3; a.play().catch(() => {});
-      if (isVideoCall) { const rv = document.getElementById('remoteVideo'); rv.srcObject = stream; rv.muted = false; rv.volume = isSpeakerOn ? 1.0 : 0.3; rv.play().catch(() => {}); }
+      if (window.BiniSecBridge?.setSimSpeaker) {
+        window.BiniSecBridge.setSimSpeaker(isSpeakerOn);
+      }
+      const a = document.getElementById('remoteAudio');
+      if (a) {
+        a.srcObject = stream;
+        a.muted = false;
+        a.volume = 1.0;
+        a.play().catch(() => {});
+      }
+      if (isVideoCall) {
+        const rv = document.getElementById('remoteVideo');
+        if (rv) {
+          rv.srcObject = stream;
+          rv.muted = false;
+          rv.volume = 1.0;
+          rv.play().catch(() => {});
+        }
+      }
     }
 
     function setupCallUI(vid) {
@@ -878,6 +901,7 @@ const BINI_SERVER = 'https://mestewat4.onrender.com';
         if (confirm('⚠️ ኢንተርኔት የለም። በቀጥታ በSIM ካርድ ልደውል?')) return callViaSim(peer);
         return;
       }
+
       if (peer === myId || String(peer).startsWith('GROUP:')) return alert('ትክክለኛ ባለ 4-አሃዝ ID ያስገቡ!');
       currentPeerId = peer; wasCallConnected = false;
       try { await getMedia(vid); } catch (e) { return alert('የካሜራ/ማይክሮፎን ስህተት: ' + e.name); }
