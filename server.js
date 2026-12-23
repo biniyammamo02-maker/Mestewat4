@@ -64,11 +64,19 @@ const pendingCalls = new Map();
 const pendingGuards = new Map();
 const phoneToIdMap = new Map(); // ለምሳሌ: "+251911223344" -> "4821"
 
+function normalizeLocalEthPhone(raw) {
+  let c = String(raw || '').trim().replace(/[\s\-()]/g, '');
+  if (c.startsWith('+251')) c = '0' + c.slice(4);
+  else if (c.startsWith('251') && c.length === 12) c = '0' + c.slice(3);
+  else if ((c.startsWith('9') || c.startsWith('7')) && c.length === 9) c = '0' + c;
+  return c;
+}
+
 app.post('/api/link-phone', (req, res) => {
   const { userId, phone } = req.body;
   const cleanId = String(userId || '').trim();
-  const cleanPhone = String(phone || '').trim();
-  if (cleanId && cleanPhone.startsWith('+251')) {
+  const cleanPhone = normalizeLocalEthPhone(phone);
+  if (cleanId && /^0[79]\d{8}$/.test(cleanPhone)) {
     phoneToIdMap.set(cleanPhone, cleanId);
     if (typeof billingDb === 'object' && billingDb) {
       billingDb.phones = billingDb.phones || {};
@@ -81,13 +89,14 @@ app.post('/api/link-phone', (req, res) => {
 });
 
 app.get('/api/lookup-phone/:phone', (req, res) => {
-  const p = decodeURIComponent(req.params.phone || '').trim();
+  const p = normalizeLocalEthPhone(decodeURIComponent(req.params.phone || ''));
   const targetId = phoneToIdMap.get(p) || (billingDb?.phones ? billingDb.phones[p] : null);
-  if (targetId && (activeSockets.has(targetId) || fcmTokens.has(targetId))) {
+  if (targetId) {
     return res.json({ hasApp: true, targetId });
   }
   res.json({ hasApp: false });
 });
+
 // ================= 📅 BINI CALL MONTHLY PACKAGES (5-DAY FREE + 30 / 60 / 100 ETB) =================
 const DB_FILE = path.join(__dirname, 'bini_minutes_db.json');
 let billingDb = { users: {}, payments: [], phones: {} };
