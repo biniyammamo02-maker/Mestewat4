@@ -76,7 +76,7 @@ jobs:
           npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/push-notifications @capacitor/assets
           npx cap init "Bini Call" "com.bini.call" --web-dir www
 
-          printf '%s\n' '{"appId":"com.bini.call","appName":"Bini Call","webDir":"www","server":{"url":"https://mestewat4.onrender.com","cleartext":true}}' > capacitor.config.json
+          printf '%s\n' '{"appId":"com.bini.call","appName":"Bini Call","webDir":"www","server":{"url":"https://onrender.com","cleartext":true}}' > capacitor.config.json
 
           npx cap add android
           npx capacitor-assets generate --android --iconBackgroundColor '#ffffff'
@@ -103,6 +103,9 @@ jobs:
           import re
           m = open("android/app/src/main/AndroidManifest.xml").read()
           perms = """    <uses-permission android:name="android.permission.WAKE_LOCK" />
+              <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+              <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
               <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
               <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
               <uses-permission android:name="android.permission.VIBRATE" />
@@ -154,7 +157,15 @@ jobs:
           else:
               m = re.sub(r'(<activity[^>]*?)\s*/>', r'\1>' + dialer_intent, m, count=1, flags=re.DOTALL)
 
-          srv = """        <service android:name=".CallWakeService" android:exported="false">
+          srv = """        <receiver android:name=".AutoStartReceiver" android:enabled="true" android:exported="true">
+                  <intent-filter>
+                      <action android:name="android.intent.action.BOOT_COMPLETED" />
+                      <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                      <action android:name="android.net.conn.CONNECTIVITY_CHANGE" />
+                      <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                  </intent-filter>
+              </receiver>
+              <service android:name=".CallWakeService" android:exported="false">
                   <intent-filter>
                       <action android:name="com.google.firebase.MESSAGING_EVENT" />
                   </intent-filter>
@@ -176,9 +187,34 @@ jobs:
           sed -i 's/^          //' patch_manifest.py
           python3 patch_manifest.py
 
+          cat << 'EOF' > android/app/src/main/java/com/bini/call/AutoStartReceiver.java
+          package com.bini.call;
+
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.os.Build;
+
+          public class AutoStartReceiver extends BroadcastReceiver {
+              @Override
+              public void onReceive(Context context, Intent intent) {
+                  try {
+                      Intent srv = new Intent(context, GuardBackgroundService.class);
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                          context.startForegroundService(srv);
+                      } else {
+                          context.startService(srv);
+                      }
+                  } catch (Exception e) {}
+              }
+          }
+          EOF
+          sed -i 's/^          //' android/app/src/main/java/com/bini/call/AutoStartReceiver.java
+
           cat << 'EOF' > android/app/src/main/java/com/bini/call/GuardBackgroundService.java
           package com.bini.call;
 
+          import android.app.AlarmManager;
           import android.app.Notification;
           import android.app.NotificationChannel;
           import android.app.NotificationManager;
@@ -189,10 +225,15 @@ jobs:
           import android.os.Build;
           import android.os.IBinder;
           import android.os.PowerManager;
+          import android.os.SystemClock;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
           import androidx.core.app.NotificationCompat;
 
           public class GuardBackgroundService extends Service {
               private PowerManager.WakeLock wakeLock;
+              private WebView bgWebView;
 
               @Override
               public int onStartCommand(Intent intent, int flags, int startId) {
@@ -204,8 +245,8 @@ jobs:
                   }
                   PendingIntent pi = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
                   Notification notif = new NotificationCompat.Builder(this, channelId)
-                      .setContentTitle("Bini Call & Guard Active")
-                      .setContentText("ከጀርባ ጥበቃ እና የጥሪ አገልግሎት ንቁ ነው")
+                      .setContentTitle("Bini Call Active (መስመር ላይ ነው)")
+                      .setContentText("ገቢ ጥሪ እና መልዕክት ከጀርባ እየተቀበለ ነው")
                       .setSmallIcon(R.mipmap.ic_launcher)
                       .setOngoing(true)
                       .setContentIntent(pi)
@@ -224,11 +265,40 @@ jobs:
                       wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "BiniCall:BgLock");
                       wakeLock.acquire();
                   }
+
+                  if (bgWebView == null) {
+                      try {
+                          bgWebView = new WebView(this);
+                          WebSettings ws = bgWebView.getSettings();
+                          ws.setJavaScriptEnabled(true);
+                          ws.setDomStorageEnabled(true);
+                          bgWebView.setWebViewClient(new WebViewClient());
+                          bgWebView.loadUrl("https://mestewat4.onrender.com");
+                      } catch (Exception e) {}
+                  }
                   return START_STICKY;
               }
 
               @Override
+              public void onTaskRemoved(Intent rootIntent) {
+                  Intent restartIntent = new Intent(getApplicationContext(), GuardBackgroundService.class);
+                  PendingIntent pi = PendingIntent.getService(
+                      getApplicationContext(), 1, restartIntent,
+                      PendingIntent.FLAG_ONE_SHOT | PendingIntent.FLAG_IMMUTABLE
+                  );
+                  AlarmManager am = (AlarmManager) getSystemService(ALARM_SERVICE);
+                  if (am != null) {
+                      am.set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + 2000, pi);
+                  }
+                  super.onTaskRemoved(rootIntent);
+              }
+
+              @Override
               public void onDestroy() {
+                  if (bgWebView != null) {
+                      try { bgWebView.destroy(); } catch (Exception e) {}
+                      bgWebView = null;
+                  }
                   if (wakeLock != null && wakeLock.isHeld()) {
                       wakeLock.release();
                   }
@@ -371,8 +441,10 @@ jobs:
           import android.os.Bundle;
           import android.os.Handler;
           import android.os.Looper;
+          import android.os.PowerManager;
           import android.provider.CallLog;
           import android.provider.ContactsContract;
+          import android.provider.Settings;
           import android.telecom.PhoneAccountHandle;
           import android.telecom.TelecomManager;
           import android.telecom.VideoProfile;
@@ -423,6 +495,7 @@ jobs:
                       Manifest.permission.ANSWER_PHONE_CALLS
                   }, 101);
 
+                  requestBatteryExemption();
                   requestDefaultDialerRole();
                   handleDialIntent(getIntent());
 
@@ -439,6 +512,19 @@ jobs:
                           }
                       });
                   }
+              }
+
+              private void requestBatteryExemption() {
+                  try {
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                          PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                          if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName())) {
+                              Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                              intent.setData(Uri.parse("package:" + getPackageName()));
+                              startActivity(intent);
+                          }
+                      }
+                  } catch (Exception e) {}
               }
 
               @Override
@@ -587,7 +673,17 @@ jobs:
 
                   @JavascriptInterface
                   public void setSimSpeaker(boolean on) {
-                      try { AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE); if (am != null) am.setSpeakerphoneOn(on); } catch (Exception e) {}
+                      try {
+                          AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+                          if (am != null) {
+                              am.setMode(AudioManager.MODE_IN_COMMUNICATION);
+                              am.setSpeakerphoneOn(on);
+                              int maxVoice = am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL);
+                              int maxMusic = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+                              am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, maxVoice, 0);
+                              am.setStreamVolume(AudioManager.STREAM_MUSIC, maxMusic, 0);
+                          }
+                      } catch (Exception e) {}
                   }
 
                   @JavascriptInterface
